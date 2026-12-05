@@ -42,6 +42,12 @@ For an Indian accent on the free API, use a personally designed Indian English f
 
 Spoken turns use a 5–12 word acknowledgement, one focused question, and occasional natural fillers. Full detailed feedback stays on screen. Replaying the same question within the room reuses its audio. A short 450 ms pause separates an acknowledgement from its question. If credits run out, browser speech takes over without stopping the interview.
 
+The speaking rules are already applied to the interviewer prompt:
+
+> Speak warmly and professionally. Acknowledge the answer in 5–12 words, then ask one focused question of about 12–25 words. Use an occasional “Hmm” or “Mm-hm” only when natural. Avoid repeating questions, excessive praise, and filler. Give a short closing summary; keep detailed marks and remarks on screen.
+
+To check real voice playback, run `node scripts/verify-voice-flow.mjs` after building. It generates one short sample and verifies that replay does not request another synthesis. This optional check uses a small amount of the free allowance. The normal browser suite mocks synthesis and spends no voice credits.
+
 Without ElevenLabs, browser synthesis prefers an installed Indian English woman's voice. Recognition uses en-IN; selecting a particular microphone instead sends its exact track to Groq Whisper. Choose devices in the interview's setup panel. Browser access needs localhost or HTTPS, plus camera/microphone permission in the browser and Windows. Typed answers always remain available.
 
 ## Deploy

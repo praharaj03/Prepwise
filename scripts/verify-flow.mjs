@@ -38,7 +38,7 @@ let inspectedPage;
     inspectedPage = page;
     const pageErrors = [], external = [], payloads = [];
     page.on('pageerror', error => pageErrors.push(error.message));
-    page.on('request', request => { if (/^https?:/.test(request.url())) { const host = new URL(request.url()).hostname; if (!['127.0.0.1', clerkHost, 'clerk-telemetry.com'].includes(host) && !host.endsWith('.client.protect.clerk.com')) external.push(host); } });
+    page.on('request', request => { if (/^https?:/.test(request.url())) { const host = new URL(request.url()).hostname; if (!['127.0.0.1', clerkHost, 'clerk-telemetry.com', 'cdn.protect.clerk.com'].includes(host) && !host.endsWith('.client.protect.clerk.com')) external.push(host); } });
     let retried = false;
     const questions = ['Explain how you would design a reliable feature.', 'What tradeoff would you make in that design?', 'How would you test the edge cases?', 'How would you measure the result?', 'What would you improve after receiving feedback?'];
     await context.route('**/api/interview/delivery', route => route.fulfill({ json: { assessable: true, score: 82, summary: 'The camera framing is usable.', observations: ['Upper body is visible.'], improvements: ['Keep the camera at a comfortable height.'] } }));

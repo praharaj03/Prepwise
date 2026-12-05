@@ -1,46 +1,56 @@
-# PrepWise flow verification
+# PrepWise verification
 
-Verified on 17 November 2026 using the production build, Next.js 16.4.6, React 19.2.9, and installed Google Chrome.
+Verified on 5 December 2026 with Next.js 16.4.6, React 19.2.9, the local production server, and installed Google Chrome.
 
 ## Checks
 
 | Check | Result |
 | --- | --- |
-| `npm run lint` | Passed |
-| `npx tsc --noEmit --incremental false` | Passed |
-| `npm test` | 47 tests passed |
-| `npm run build` | Passed; all application routes built |
-| `npm run test:e2e -- --live` | Passed |
-| Staged credential scan | No Groq keys or private-key blocks; local env and test artifacts excluded |
+| npm run lint | Passed |
+| npx tsc --noEmit --incremental false | Passed |
+| npm test | 52 tests passed |
+| npm run build | Passed; all routes and Proxy built |
+| Local development server | Restarted with updated dependencies; localhost:3000 custom sign-in and voice availability endpoints return 200 |
+| npm run test:e2e | Passed, including device selection and natural-voice controls |
+| Real Groq interview | Generated questions, five adaptive answer turns, vision feedback, final report, and persistence passed |
+| Real Clerk and Firestore | Custom sign-up, email verification, password sign-in, cloud saving, fresh-browser restore, sign-out, and unauthorized access checks passed |
+| Real ElevenLabs voice | Audio generation, Chrome decoding/playback, cached replay, and interruption passed |
+| Real transcription | A synthetic speech recording returned the expected answer through the Groq Whisper endpoint |
+| Credential scan | No configured secret values in tracked or unignored source files; .env.local is ignored |
 
-## Complete user flow
+The extended live run returned a practice result of REJECTED at 48/100, consistent with the 70-point answer-score threshold. Its final asset assertion identified Clerk's legitimate security CDN. After correcting that test allowlist, the complete controlled browser suite passed. The live model checks had already completed successfully and were not repeated for this test-only change.
 
-| Boundary | Evidence |
+## User flows
+
+| Flow | Evidence |
 | --- | --- |
-| Entry without an account | Dashboard loads with a stale legacy session cookie; sign-in/sign-up redirect home without the Firebase audience error. |
-| Samples and creation | All 10 company logos decode; each sample starts the shared video room with its own role. Custom role, experience, skills, and Hard complexity reach the API. |
-| Device setup | Start stays disabled until both camera and microphone are enabled. Denied permissions keep it disabled. A required device disconnect disables Start and releases capture. |
-| Conversation | Synthetic media preview, mute/unmute, recognition cancellation, one-time answer submission, stale callback protection, and independent camera controls pass. A simulated quota failure preserves the draft for retry. |
-| API and real model | A Frontend Developer interview completes five answer turns through the browser and the real Groq model, with distinct questions and validated responses. |
-| Report and storage | The live report returns REJECTED at 34/100, consistently with the 70-point threshold. It is displayed, matches browser storage, and survives reload. Controlled cases separately exercise both Selected and Rejected outcomes. |
-| Library | Report download, library export, deletion, backup import, and reload persistence pass. |
-| Other routes | Solo practice, the six-step guide, branding, and desktop/mobile layouts pass. No page exceptions or unexpected external asset requests occur in the controlled flow. |
+| Guest practice | Entry with a stale legacy cookie, ten company samples, question-bank creation, solo practice, and separate local history pass. |
+| Interview creation | Role, skills, experience, difficulty, job description, and the actual generated questions are retained. AI failures preserve the form instead of fabricating a result. |
+| Camera and microphone | Independent permission requests, blocked-permission guidance, exact external-device constraints, live switching, device disconnect, and capture cleanup pass. Typed answers remain available. |
+| Selected microphone | The chosen track is cloned for recording; it reaches transcription, the clone stops afterward, and the original stream stays live. A separate synthetic-audio request verified the real transcription provider. |
+| Adaptive conversation | Prepared topics, contextual follow-ups, answer retry, mute/unmute, interruption, stale callback guards, and final marks/remarks pass. No real candidate audio or video was sent in these tests. |
+| Camera feedback | Bounded JPEG snapshots reach the vision endpoint. Unusable frames receive no invented presentation score. Presentation feedback remains separate from answer marks. |
+| Reports and history | Both practice outcomes, full transcripts, retakes, older attempts, solo notes, downloads, backups, import/delete, and reload persistence pass. Unit coverage retains more than ten retakes without trimming. |
+| Accounts | PrepWise's own forms and verification screen are used. No prebuilt Clerk sign-in/sign-up screen is mounted. Sessions are scoped to the verified Clerk user. A fresh browser context with cookies but no local storage restored saved notes from Firestore. Disposable test accounts and their records were deleted. |
+| Natural voice | A real ElevenLabs clip played in Chrome. Replay reused the same clip without another synthesis request. Synthetic checks cover interruption, navigation cleanup, free-quota fallback, and rejection of paid plans and premium voices. |
+| Layout | Desktop/mobile workspace, creation, interview, result, guide, and custom auth layouts pass the browser checks. |
 
-## Issues fixed during verification
+## Free usage and privacy
 
-- Release camera and microphone capture and disable Start when a required track ends.
-- Compare the browser origin with the incoming Host because NextRequest normalizes loopback URLs to localhost.
-- Reject repeated questions, request one replacement within the existing timeout, and fail safely if the replacement also repeats.
-- Avoid Groq rejecting a final evaluation for generating a fourth feedback bullet: accept the generated list length and enforce the three-item report limit on the server.
-- Wait for navigation before asserting capture cleanup in the browser test.
-- Upgrade Next.js, React, and compatible dependencies; use the updated error-boundary retry API.
+Only seven settings are currently populated locally: the Groq key, two Clerk keys, three Firestore Admin settings, and the ElevenLabs key. The optional ELEVENLABS_VOICE_ID is supported but unnecessary for automatic selection. Unused Vapi and Firebase browser-auth settings and packages were removed.
 
-## Limits and remaining findings
+ElevenLabs uses the free account allowance. The application refuses synthesis on paid plans, checks the remaining allowance, caches replay clips in room memory, and falls back to browser speech on quota or provider failure. Spoken acknowledgements are limited to 5–12 words in the prompt, followed by one concise question; detailed marks remain on screen. Generative model adherence to word targets can vary.
 
-The browser uses Chrome's synthetic camera/microphone. Speech playback and recognition callbacks are simulated; physical devices, actual spoken-word accuracy, and audible voice quality still need a human check. The live run uses real model responses and synthetic typed answers, not recorded personal audio/video. The default browser suite mocks AI; `--live` additionally uses configured Groq quota.
+The currently available free female voice has an American accent. A personally designed Indian English female voice can be selected with ELEVENLABS_VOICE_ID. Premium Indian library voices cannot be used by this free-only integration. Browser fallback depends on installed voices.
 
-`npm audit` reports **0 critical, 5 high, and 11 moderate** findings after compatible updates. Remaining dependency chains include Firebase, Firebase Admin, and shadcn. Several offered fixes require major upgrades or downgrades; those were not forced. This is a passing functional verification, not a clean dependency audit.
+Camera snapshots and selected-microphone clips are not saved by PrepWise. They are sent to Groq only for the requested analysis/transcription. Interviewer text is sent to ElevenLabs for natural speech; provider retention policies apply. Saved text transcripts and reports are stored under the authenticated account.
 
-Production hosting must supply its own server-only `GROQ_API_KEY` and HTTPS. Local credentials are intentionally excluded from Git. This run verifies the local production server; it does not claim a deployed-site check or exercise optional Firebase/Vapi integrations against live accounts.
+## Remaining limits
 
-Screenshots, downloaded reports, and test logs are in the ignored `.tmp` directory. Repeat the browser run using the commands in [README.md](README.md).
+Browser tests use synthetic media. Built-in camera and microphone access were also checked on localhost and immediately stopped; no personal recording was retained or uploaded. External USB/headset hardware behavior is simulated because those physical devices were not available to test. Real spoken-word accuracy, audible voice quality, and the exact accent still need the user's listening check.
+
+The last dependency audit after compatible fixes reports 0 critical, 0 high, and 7 moderate findings in the Firebase Admin/Google dependency chain. Its offered complete fix requires a major Firebase Admin upgrade, which was not forced.
+
+This verifies local production behavior, not a deployed website. Hosting needs its configured environment settings and HTTPS. Service and browser storage limits still apply. Screenshots, downloaded reports, and the short voice preview are in the ignored .tmp directory.
+
+Repeat the checks using [README.md](README.md) and [SETUP.md](SETUP.md).

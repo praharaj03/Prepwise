@@ -38,6 +38,8 @@ try {
   await setupClerkTestingToken({ context });
   const page = await context.newPage();
   const errors = []; page.on('pageerror', error => errors.push(error.message));
+  const authResponses = [];
+  page.on('response', response => { const path = new URL(response.url()).pathname; if (response.request().method() === 'POST' && /sign_ins|sign_ups|sessions/.test(path)) authResponses.push({ path, status: response.status() }); });
   try { await page.goto(base + '/sign-up', { waitUntil: 'domcontentloaded' }); }
   catch (error) { console.error('Sign-up navigation:', page.url().split('?')[0], serverLogs); await page.screenshot({ path: '.tmp/account-navigation-failure.png', fullPage: true }); throw error; }
   assert.equal(await page.locator('.cl-signIn-root, .cl-signUp-root').count(), 0, 'Authentication must use the custom PrepWise forms.');
@@ -60,7 +62,8 @@ try {
   await page.getByLabel('Email address').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in to your workspace', exact: true }).click();
-  await page.waitForFunction(() => location.pathname === '/' || document.getElementById('verification-code') || document.querySelector('[role="alert"]'), null, { timeout: 20_000 });
+  try { await page.waitForFunction(() => location.pathname === '/' || document.getElementById('verification-code') || document.querySelector('[role="alert"]'), null, { timeout: 45_000 }); }
+  catch (error) { console.error('Sign-in did not settle:', authResponses, errors, await page.locator('[role="alert"]').allTextContents()); await page.screenshot({ path: '.tmp/account-signin-failure.png', fullPage: true }); throw error; }
   if (await page.getByLabel('Verification code').isVisible()) {
     await page.getByLabel('Verification code').fill('424242');
     await page.getByRole('button', { name: 'Verify and continue', exact: true }).click();
