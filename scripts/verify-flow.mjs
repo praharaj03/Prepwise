@@ -2,26 +2,31 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import nextEnv from '@next/env';
 import { verifyLiveFlow } from './verify-live-flow.mjs';
 import { verifyMediaFlow } from './verify-media-flow.mjs';
 fs.mkdirSync('.tmp', { recursive: true });
+nextEnv.loadEnvConfig(process.cwd());
+const clerkHost = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ? Buffer.from(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY.split('_').at(-1), 'base64').toString().replace(/\$$/, '') : '';
 const base = 'http://127.0.0.1:3187';
 const production = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', '3187'], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
 let logs = '';
 production.stdout.on('data', data => { logs += data; });
 production.stderr.on('data', data => { logs += data; });
 let browser;
+let inspectedPage;
 (async () => {
   try {
     let ready = false;
     for (let attempt = 0; attempt < 60; attempt++) {
-      try { const result = await fetch(base); if (result.ok) { ready = true; break; } } catch {}
+      try { const result = await fetch(base + '/icon.svg', { signal: AbortSignal.timeout(2000) }); if (result.ok) { ready = true; break; } } catch {}
       if (production.exitCode !== null) throw new Error(logs);
       await new Promise(resolve => setTimeout(resolve, 250));
     }
     assert.ok(ready, 'Workspace should serve without sign-in');
     browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome', headless: true, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, permissions: ['camera', 'microphone'], acceptDownloads: true });
+    await context.route('**/api/interview/speech', route => route.fulfill({ json: { available: false } }));
     await context.addCookies([{ name: 'session', value: 'old-project-cookie', domain: '127.0.0.1', path: '/' }]);
     await context.addInitScript(() => {
       window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
@@ -30,11 +35,14 @@ let browser;
       Object.defineProperty(window, 'webkitSpeechRecognition', { configurable: true, writable: true, value: undefined });
     });
     const page = await context.newPage();
+    inspectedPage = page;
     const pageErrors = [], external = [], payloads = [];
     page.on('pageerror', error => pageErrors.push(error.message));
-    page.on('request', request => { if (/^https?:/.test(request.url()) && new URL(request.url()).hostname !== '127.0.0.1') external.push(request.url()); });
+    page.on('request', request => { if (/^https?:/.test(request.url())) { const host = new URL(request.url()).hostname; if (!['127.0.0.1', clerkHost, 'clerk-telemetry.com'].includes(host) && !host.endsWith('.client.protect.clerk.com')) external.push(host); } });
     let retried = false;
     const questions = ['Explain how you would design a reliable feature.', 'What tradeoff would you make in that design?', 'How would you test the edge cases?', 'How would you measure the result?', 'What would you improve after receiving feedback?'];
+    await context.route('**/api/interview/delivery', route => route.fulfill({ json: { assessable: true, score: 82, summary: 'The camera framing is usable.', observations: ['Upper body is visible.'], improvements: ['Keep the camera at a comfortable height.'] } }));
+    await context.route('**/api/interview/generate', route => route.fulfill({ json: { questions, source: 'ai' } }));
     await page.route('**/api/interview/turn', async route => {
       const data = route.request().postDataJSON();
       payloads.push(data);
@@ -42,15 +50,16 @@ let browser;
       const complete = data.action === 'finish' || data.turns.length >= data.questionCount;
       const answered = data.turns.length;
       const score = Math.round(85 * answered / data.questionCount);
-      const report = complete ? { score, verdict: score >= 70 ? 'SELECTED' : 'REJECTED', summary: answered ? 'You supported your approach with clear reasoning and concrete examples.' : 'No answers were submitted.', scores: { knowledge: score, reasoning: score, communication: score, roleFit: score }, strengths: answered ? ['Clear examples and reasoning.'] : [], improvements: ['Discuss failure cases in more detail.'], answered, total: data.questionCount } : null;
+      const report = complete ? { delivery: data.turns.at(-1)?.delivery, score, verdict: score >= 70 ? 'SELECTED' : 'REJECTED', summary: answered ? 'You supported your approach with clear reasoning and concrete examples.' : 'No answers were submitted.', scores: { knowledge: score, reasoning: score, communication: score, roleFit: score }, strengths: answered ? ['Clear examples and reasoning.'] : [], improvements: ['Discuss failure cases in more detail.'], answered, total: data.questionCount } : null;
       await route.fulfill({ status: 200, json: { reply: data.action === 'start' ? 'Welcome to your role-based mock interview.' : 'You explained your approach. Let us explore the next tradeoff.', nextQuestion: complete ? '' : questions[answered % questions.length], complete, report } });
     });
-    await page.goto(base, { waitUntil: 'networkidle' });
+    await page.goto(base, { waitUntil: 'domcontentloaded' });
     await page.locator('.interview-card').first().waitFor();
     assert.match(await page.title(), /PrepWise/);
     assert.equal(await page.locator('.interview-card').count(), 10);
     await page.screenshot({ path: '.tmp/dashboard-desktop.png', fullPage: true });
     for (const company of ['NVIDIA', 'Oracle', 'Zomato', 'SpaceX', 'Swiggy', 'Apple', 'Google', 'Microsoft', 'Amazon', 'Netflix']) {
+      console.log('Checking sample: ' + company);
       await page.getByLabel('Search interviews').fill(company);
       assert.equal(await page.locator('.interview-card').count(), 1, company);
       await page.getByRole('img', { name: company + ' logo', exact: true }).waitFor();
@@ -115,7 +124,13 @@ let browser;
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Result mobile overflow');
     await page.screenshot({ path: '.tmp/result-mobile.png', fullPage: true });
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.getByRole('button', { name: 'Interview again', exact: true }).click();
+    await page.getByRole('link', { name: 'View full feedback', exact: true }).click();
+    await page.getByRole('heading', { name: 'Your conversation', exact: true }).waitFor();
+    assert.equal(await page.locator('.feedback-transcript li').count(), 5);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.getByRole('heading', { name: 'Your conversation', exact: true }).waitFor();
+    assert.equal(await page.locator('.feedback-transcript li').count(), 5);
+    await page.getByRole('link', { name: 'Retake interview', exact: true }).first().click();
     assert.equal(await page.getByRole('button', { name: 'Start video interview', exact: true }).isEnabled(), false);
     await page.getByRole('button', { name: 'Enable camera & microphone', exact: true }).click();
     await page.getByRole('button', { name: 'Start video interview', exact: true }).click();
@@ -123,12 +138,14 @@ let browser;
     page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'End interview', exact: true }).click();
     await page.getByRole('heading', { name: /^Rejected/ }).waitFor();
-    await page.goto(base, { waitUntil: 'networkidle' });
+    await page.goto(base, { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: /^My interviews/ }).click();
+    await page.locator('.interview-card').first().waitFor();
     assert.equal(await page.locator('.interview-card').count(), 1);
     assert.ok((await page.locator('.outcome-badge').innerText()).includes('Rejected'));
-    await page.reload({ waitUntil: 'networkidle' });
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: /^My interviews/ }).click();
+    await page.locator('.interview-card').first().waitFor();
     assert.equal(await page.locator('.interview-card').count(), 1);
     const backupDownload = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Export library', exact: true }).click();
@@ -139,7 +156,7 @@ let browser;
     assert.equal(await page.locator('.interview-card').count(), 0);
     await page.getByLabel('Import library backup').setInputFiles('.tmp/library-backup.json');
     await page.locator('.interview-card').waitFor();
-    await page.goto(interviewUrl, { waitUntil: 'networkidle' });
+    await page.goto(interviewUrl, { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: 'Solo practice', exact: true }).click();
     await page.getByRole('button', { name: 'Start free practice', exact: true }).click();
     await page.getByLabel('Your answer or notes').fill('My practice notes.');
@@ -147,27 +164,32 @@ let browser;
     assert.match(await page.locator('.free-question .eyebrow').innerText(), /02/);
     for (const route of ['/', '/interview', '/guide', '/interview/starter-google']) {
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto(base + route, { waitUntil: 'networkidle' });
+      await page.goto(base + route, { waitUntil: 'domcontentloaded' });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route + ' mobile overflow');
       await page.screenshot({ path: '.tmp/' + (route === '/' ? 'dashboard' : route === '/guide' ? 'guide' : route === '/interview' ? 'create' : 'video-room') + '-mobile.png', fullPage: true });
     }
-    await page.goto(base + '/guide', { waitUntil: 'networkidle' });
+    await page.goto(base + '/guide', { waitUntil: 'domcontentloaded' });
+    await page.locator('.guide-card').first().waitFor();
     assert.equal(await page.locator('.guide-card').count(), 6);
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.screenshot({ path: '.tmp/guide-desktop.png', fullPage: true });
     for (const path of ['/sign-in', '/sign-up']) {
-      const response = await page.request.get(base + path, { maxRedirects: 0 });
-      assert.equal(response.status(), 307);
-      assert.equal(response.headers().location, '/');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(base + path, { waitUntil: 'domcontentloaded' });
+      await page.getByLabel('Email address').waitFor();
+      assert.ok(await page.getByRole('link', { name: 'Continue without an account', exact: false }).count());
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Auth mobile overflow');
+      await page.screenshot({ path: '.tmp/' + path.slice(1) + '-mobile.png', fullPage: true });
     }
-    const legacyApi = await page.request.post(base + '/api/vapi/generate', { data: {} });
-    assert.equal(legacyApi.status(), 401);
+    await page.goto(base + '/');
+    const privateApi = await page.request.get(base + '/api/library');
+    assert.equal(privateApi.status(), 401);
     const denied = await context.newPage();
     await denied.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Permission denied', 'NotAllowedError'); }; });
-    await denied.goto(base + '/interview/starter-google', { waitUntil: 'networkidle' });
+    await denied.goto(base + '/interview/starter-google', { waitUntil: 'domcontentloaded' });
     assert.equal(await denied.getByRole('button', { name: 'Start video interview', exact: true }).isEnabled(), false);
     await denied.getByRole('button', { name: 'Enable camera & microphone', exact: true }).click();
-    await denied.getByRole('status').filter({ hasText: 'Allow both camera and microphone' }).waitFor();
+    await denied.getByRole('status').filter({ hasText: 'access is blocked' }).waitFor();
     assert.equal(await denied.getByRole('button', { name: 'Start video interview', exact: true }).isEnabled(), false);
     await denied.close();
     await verifyMediaFlow(browser, base);
@@ -180,6 +202,10 @@ let browser;
       ? 'Controlled cases used mocked AI; the additional five-answer interview used real Groq responses. Speech playback was simulated and camera/microphone used Chrome synthetic media. No real camera recording or cloud records were used.'
       : 'AI responses and speech playback were mocked; camera used Chrome synthetic media. No provider generation credits, real camera recordings, or cloud records were used.');
   } catch (error) {
+    if (inspectedPage && !inspectedPage.isClosed()) {
+      console.error('Browser state:', JSON.stringify(await inspectedPage.evaluate(() => ({ path: location.pathname, notices: [...document.querySelectorAll('.browser-notice,.form-error')].map(element => element.textContent), video: { attached: !!document.querySelector('video')?.srcObject, ready: document.querySelector('video')?.readyState } }))));
+      await inspectedPage.screenshot({ path: '.tmp/flow-failure.png', fullPage: true }).catch(() => {});
+    }
     console.error(error.stack);
     console.error(logs);
     process.exitCode = 1;

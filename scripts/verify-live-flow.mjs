@@ -15,6 +15,7 @@ function answerFor(question) {
 
 export async function verifyLiveFlow(browser, base) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, permissions: ["camera", "microphone"] });
+  await context.route("**/api/interview/speech", route => route.fulfill({ json: { available: false } }));
   try {
     await context.addInitScript(() => {
       window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
@@ -24,10 +25,12 @@ export async function verifyLiveFlow(browser, base) {
     });
     const page = await context.newPage();
     const browserErrors = [];
+    const cameraResponses = [];
     page.on("pageerror", error => browserErrors.push(error.message));
+    page.on("response", response => { if (response.url().endsWith("/api/interview/delivery")) cameraResponses.push(response.status()); });
     const availability = await page.request.get(base + "/api/interview/turn");
     assert.equal((await availability.json()).available, true, "The live run needs a configured GROQ_API_KEY");
-    await page.goto(base + "/interview", { waitUntil: "networkidle" });
+    await page.goto(base + "/interview", { waitUntil: "domcontentloaded" });
     await page.getByLabel("What role are you preparing for?").fill("Frontend Developer");
     await page.getByLabel("Experience level").selectOption("Junior");
     await page.getByLabel("Question complexity").selectOption("Easy");
@@ -75,9 +78,10 @@ export async function verifyLiveFlow(browser, base) {
     assert.deepEqual(stored[0].lastResult, data.report);
     assert.equal(await page.evaluate(() => document.querySelector(".candidate-video").srcObject), null);
     assert.deepEqual(browserErrors, []);
+    assert.ok(cameraResponses.includes(200), "At least one camera-feedback request must reach the real vision model successfully");
     await page.screenshot({ path: ".tmp/live-result.png", fullPage: true });
-    await page.reload({ waitUntil: "networkidle" });
+    await page.reload({ waitUntil: "domcontentloaded" });
     assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem("prepwise:interviews:v1"))))[0].lastResult.score, data.report.score);
-    console.log("Live AI: full five-answer browser interview and saved result passed (" + data.report.verdict + ", " + data.report.score + "/100).");
+    console.log("Live AI: question generation, adaptive five-answer interview, vision endpoint, and saved result passed (" + data.report.verdict + ", " + data.report.score + "/100). Camera checks used synthetic frames.");
   } finally { await context.close(); }
 }

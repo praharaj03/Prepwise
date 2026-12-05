@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 export async function verifyMediaFlow(browser, base) {
   const context = await browser.newContext({ permissions: ["camera", "microphone"] });
+  await context.route("**/api/interview/speech", route => route.fulfill({ json: { available: false } }));
   try {
     await context.addInitScript(() => {
       window.__streams = [];
@@ -21,6 +22,7 @@ export async function verifyMediaFlow(browser, base) {
         abort() { this.aborted = true; this.onend?.(); }
       };
     });
+    await context.route("**/api/interview/delivery", route => route.fulfill({ json: { assessable: false, score: null, summary: "Synthetic camera.", observations: [], improvements: [] } }));
     const page = await context.newPage();
     const requests = [];
     await page.route("**/api/interview/turn", async route => {
@@ -28,7 +30,7 @@ export async function verifyMediaFlow(browser, base) {
       requests.push(data);
       await route.fulfill({ json: { reply: "Let us discuss your approach.", nextQuestion: "Explain your design decision " + (data.turns.length + 1) + ".", complete: false, report: null } });
     });
-    await page.goto(base + "/interview/starter-google", { waitUntil: "networkidle" });
+    await page.goto(base + "/interview/starter-google", { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Enable camera & microphone", exact: true }).click();
     await page.getByRole("button", { name: "Start video interview", exact: true }).click();
     await page.getByLabel("Your answer", { exact: false }).waitFor();
@@ -63,7 +65,7 @@ export async function verifyMediaFlow(browser, base) {
     assert.equal(await page.evaluate(() => window.__streams.every(stream => stream.getTracks().every(track => track.readyState === "ended"))), true);
     console.log("Media: recognized answers, mute cancellation, unmute, stale callbacks, camera toggle, and navigation cleanup passed.");
 
-    await page.goto(base + "/interview/starter-google", { waitUntil: "networkidle" });
+    await page.goto(base + "/interview/starter-google", { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Enable camera & microphone", exact: true }).click();
     const start = page.getByRole("button", { name: "Start video interview", exact: true });
     await page.waitForFunction(() => [...document.querySelectorAll("button")].some(button => button.textContent.includes("Start video interview") && !button.disabled));
@@ -72,5 +74,127 @@ export async function verifyMediaFlow(browser, base) {
     assert.equal(await start.isEnabled(), false, "Start must become unavailable when a required device disconnects");
     assert.equal(await page.evaluate(() => window.__streams.at(-1).getTracks().every(track => track.readyState === "ended")), true);
     console.log("Media: required-device disconnection disables Start and releases capture.");
+    const partial = await context.newPage();
+    await partial.addInitScript(() => {
+      const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = constraints => constraints.video && constraints.audio
+        ? Promise.reject(new DOMException("Combined capture unavailable", "NotReadableError"))
+        : capture(constraints);
+    });
+    await partial.route("**/api/interview/turn", route => route.fulfill({ json: { reply: "Welcome.", nextQuestion: "Explain your approach.", complete: false, report: null } }));
+    await partial.goto(base + "/interview/starter-google", { waitUntil: "domcontentloaded" });
+    await partial.getByRole("button", { name: "Enable camera & microphone", exact: true }).click();
+    await partial.getByRole("status").filter({ hasText: "could not start" }).waitFor();
+    await partial.getByRole("button", { name: "Enable camera", exact: true }).click();
+    await partial.waitForFunction(() => document.querySelector("video")?.srcObject?.getVideoTracks().length === 1);
+    assert.equal(await partial.getByRole("button", { name: "Start video interview", exact: true }).isEnabled(), false);
+    await partial.getByRole("button", { name: "Enable microphone", exact: true }).click();
+    await partial.waitForFunction(() => document.querySelector("video")?.srcObject?.getAudioTracks().length === 1);
+    assert.equal(await partial.getByRole("button", { name: "Start video interview", exact: true }).isEnabled(), true);
+    assert.equal(await partial.evaluate(() => document.querySelector("video").srcObject.getTracks().every(track => track.readyState === "live")), true);
+    await partial.getByRole("button", { name: "Start video interview", exact: true }).click();
+    await partial.getByLabel("Your answer", { exact: false }).waitFor();
+    await partial.close();
+    const typed = await context.newPage();
+    await typed.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("Permission denied", "NotAllowedError"); }; });
+    await typed.route("**/api/interview/turn", route => route.fulfill({ json: { reply: "Welcome.", nextQuestion: "Explain your approach.", complete: false, report: null } }));
+    await typed.goto(base + "/interview/starter-google", { waitUntil: "domcontentloaded" });
+    await typed.getByRole("button", { name: "Enable microphone", exact: true }).click();
+    await typed.getByRole("status").filter({ hasText: "access is blocked" }).waitFor();
+    await typed.getByRole("button", { name: "Start with typed answers", exact: true }).click();
+    await typed.getByLabel("Your answer", { exact: false }).waitFor();
+    await typed.close();
+    console.log("Media: independent camera/microphone recovery, preserved tracks, permission guidance, and typed fallback passed.");
+    const selected = await context.newPage();
+    await selected.addInitScript(() => {
+      window.__deviceRequests = [];
+      window.__recordingTracks = [];
+      const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.enumerateDevices = async () => [
+        { kind: "videoinput", deviceId: "built-in-camera", label: "Built-in webcam" },
+        { kind: "videoinput", deviceId: "usb-camera", label: "External USB camera" },
+        { kind: "audioinput", deviceId: "built-in-mic", label: "Built-in microphone" },
+        { kind: "audioinput", deviceId: "headset-mic", label: "USB headset microphone" },
+      ];
+      navigator.mediaDevices.getUserMedia = constraints => {
+        window.__deviceRequests.push(JSON.parse(JSON.stringify(constraints)));
+        return capture({ video: !!constraints.video, audio: !!constraints.audio });
+      };
+      window.AudioContext = class {
+        createMediaStreamSource() { return { connect() {} }; }
+        createAnalyser() { return { fftSize: 1024, getFloatTimeDomainData(samples) { samples.fill(0.1); } }; }
+        async resume() {} async close() {}
+      };
+      window.MediaRecorder = class {
+        static isTypeSupported() { return true; }
+        constructor(stream) { window.__recordingTracks.push(stream.getAudioTracks()[0]); this.state = "inactive"; this.mimeType = "audio/webm"; }
+        start() { this.state = "recording"; }
+        stop() { this.state = "inactive"; this.ondataavailable?.({ data: new Blob(["synthetic-audio"], { type: "audio/webm" }) }); queueMicrotask(() => this.onstop?.()); }
+      };
+    });
+    const selectedPayloads = [];
+    await selected.route("**/api/interview/transcribe", route => route.fulfill({ json: { text: "This answer came from the selected headset microphone." } }));
+    await selected.route("**/api/interview/turn", route => {
+      const payload = route.request().postDataJSON(); selectedPayloads.push(payload);
+      return route.fulfill({ json: { reply: "Thank you.", nextQuestion: "Explain the next tradeoff.", complete: false, report: null } });
+    });
+    await selected.goto(base + "/interview/starter-google", { waitUntil: "domcontentloaded" });
+    await selected.getByLabel("Choose camera", { exact: true }).selectOption("usb-camera");
+    await selected.getByLabel("Choose microphone", { exact: true }).selectOption("headset-mic");
+    await selected.getByRole("button", { name: "Enable camera & microphone", exact: true }).click();
+    await selected.getByRole("button", { name: "Start video interview", exact: true }).click();
+    assert.equal(await selected.evaluate(() => window.__deviceRequests[0].video.deviceId.exact), "usb-camera");
+    assert.equal(await selected.evaluate(() => window.__deviceRequests[0].audio.deviceId.exact), "headset-mic");
+    await selected.getByRole("button", { name: "Stop interviewer audio", exact: true }).click();
+    await selected.getByRole("button", { name: "Answer by voice", exact: true }).click();
+    await selected.waitForFunction(() => window.__recordingTracks.length === 1);
+    await selected.waitForTimeout(250);
+    await selected.getByRole("button", { name: "Finish speaking", exact: true }).click();
+    await selected.waitForFunction(() => document.querySelector(".ai-answer textarea")?.value === "" && document.querySelector(".bot-conversation .eyebrow")?.textContent.includes("2 OF"));
+    assert.equal(selectedPayloads.at(-1).turns[0].answer, "This answer came from the selected headset microphone.");
+    assert.equal(await selected.evaluate(() => window.__recordingTracks[0].readyState), "ended");
+    assert.equal(await selected.evaluate(() => document.querySelector("video").srcObject.getAudioTracks()[0].readyState), "live");
+    await selected.getByLabel("Choose camera", { exact: true }).selectOption("built-in-camera");
+    await selected.waitForFunction(() => window.__deviceRequests.at(-1).video?.deviceId?.exact === "built-in-camera");
+    assert.equal(await selected.evaluate(() => document.querySelector("video").srcObject.getAudioTracks()[0].readyState), "live");
+    await selected.close();
+    console.log("Media: external camera/headset selection, exact device constraints, selected-track transcription, and live switching passed.");
+    const natural = await context.newPage();
+    let speechRequests = 0;
+    await natural.addInitScript(() => {
+      window.__players = [];
+      window.Audio = class {
+        constructor() { window.__players.push(this); }
+        async play() { this.played = true; }
+        pause() { this.paused = true; }
+      };
+    });
+    await natural.route("**/api/interview/speech", route => {
+      if (route.request().method() === "GET") return route.fulfill({ json: { available: true } });
+      speechRequests++;
+      return route.fulfill({ contentType: "audio/mpeg", headers: { "X-Voice-Accent": "american" }, body: Buffer.from([73, 68, 51]) });
+    });
+    await natural.route("**/api/interview/turn", route => route.fulfill({ json: { reply: "Hmm, okay.", nextQuestion: "Explain your approach.", complete: false, report: null } }));
+    await natural.goto(base + "/interview/starter-google", { waitUntil: "domcontentloaded" });
+    await natural.getByRole("button", { name: "Start with typed answers", exact: true }).click();
+    await natural.waitForFunction(() => window.__players[0]?.played);
+    await natural.getByRole("button", { name: "Stop interviewer audio", exact: true }).click();
+    assert.equal(await natural.evaluate(() => window.__players[0].paused), true);
+    await natural.getByRole("button", { name: "Replay interviewer question", exact: true }).click();
+    await natural.waitForFunction(() => window.__players[1]?.played);
+    assert.equal(speechRequests, 1, "Replay must reuse its clip without spending more credits");
+    assert.match(await natural.locator(".interviewer-voice-label").innerText(), /American English/);
+    await natural.getByRole("link", { name: "Overview", exact: true }).click();
+    assert.equal(await natural.evaluate(() => window.__players[1].paused), true);
+    await natural.close();
+    const unavailable = await context.newPage();
+    await unavailable.route("**/api/interview/speech", route => route.fulfill(route.request().method() === "GET" ? { json: { available: true } } : { status: 429, json: { error: "Free allowance exhausted" } }));
+    await unavailable.route("**/api/interview/turn", route => route.fulfill({ json: { reply: "Welcome.", nextQuestion: "Explain your approach.", complete: false, report: null } }));
+    await unavailable.goto(base + "/interview/starter-google", { waitUntil: "domcontentloaded" });
+    await unavailable.getByRole("button", { name: "Start with typed answers", exact: true }).click();
+    await unavailable.getByText("Natural voice is unavailable. Using the voice on this device.", { exact: true }).waitFor();
+    assert.match(await unavailable.locator(".interviewer-voice-label").innerText(), /device/);
+    await unavailable.close();
+    console.log("Voice: natural audio playback, free replay caching, interruption, navigation cleanup, and quota fallback passed.");
   } finally { await context.close(); }
 }

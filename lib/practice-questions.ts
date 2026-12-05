@@ -12,6 +12,7 @@ export const practiceDetailsSchema = z.object({
     .transform(Number).pipe(z.number().int().min(1).max(20)),
   company: z.string().trim().max(100).optional(),
   companyLogo: z.string().regex(/^\/companies\/[a-z0-9-]+\.(svg|png)$/).optional(),
+  jobDescription: z.string().trim().max(6000).default(""),
 });
 
 type PracticeDetails = z.output<typeof practiceDetailsSchema>;

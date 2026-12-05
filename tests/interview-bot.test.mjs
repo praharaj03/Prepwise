@@ -153,3 +153,13 @@ test("extra generated feedback bullets are capped without rejecting the final ev
   assert.equal(route.calls[0].output.schema.safeParse(extended).success, true);
   assert.equal(report.verdict, "SELECTED");
 });
+
+test("long generated remarks and decimal marks are normalized before saving the report", async (t) => {
+  configure(t, "test-key");
+  const route = fixture({ answer: { ...output, reply: "A useful remark. ".repeat(130), scores: { knowledge: 80.4, reasoning: 79.8, communication: 81.2, roleFit: 80.1 } } });
+  const response = await route.POST(request({ ...base, action: "answer", questionCount: 1, turns: [{ question: "Explain your approach.", answer: "I isolate state and test edge cases." }] }));
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.report.scores.reasoning, 80);
+  assert.ok(result.report.summary.length <= 1500);
+});

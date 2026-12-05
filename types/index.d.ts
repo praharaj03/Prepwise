@@ -28,6 +28,11 @@ interface Interview {
   companyLogo?: string;
   difficulty?: "Easy" | "Medium" | "Hard";
   lastResult?: import("@/lib/interview-bot").InterviewReport;
+  attempts?: import("@/lib/interview-bot").InterviewAttempt[];
+  questionSource?: "ai" | "curated";
+  jobDescription?: string;
+  updatedAt?: string;
+  soloSessions?: import("@/lib/interview-bot").SoloSession[];
 }
 
 interface CreateFeedbackParams {
@@ -58,15 +63,7 @@ interface InterviewCardProps {
   companyLogo?: string;
   difficulty?: "Easy" | "Medium" | "Hard";
   lastResult?: import("@/lib/interview-bot").InterviewReport;
-}
-
-interface AgentProps {
-  userName: string;
-  userId?: string;
-  interviewId?: string;
-  feedbackId?: string;
-  type: "generate" | "interview";
-  questions?: string[];
+  soloSessions?: import("@/lib/interview-bot").SoloSession[];
 }
 
 interface RouteParams {
@@ -82,16 +79,6 @@ interface GetFeedbackByInterviewIdParams {
 interface GetLatestInterviewsParams {
   userId: string;
   limit?: number;
-}
-
-interface SignInParams {
-  email: string;
-  idToken: string;
-}
-
-interface SignUpParams {
-  idToken: string;
-  name: string;
 }
 
 type FormType = "sign-in" | "sign-up";

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { deliveryFeedbackSchema } from "@/lib/interview-delivery";
 
 export const interviewTurnRequestSchema = z.object({
   action: z.enum(["start", "answer", "finish"]),
@@ -8,10 +9,16 @@ export const interviewTurnRequestSchema = z.object({
   focus: z.string().trim().min(1).max(100),
   skills: z.array(z.string().trim().min(1).max(100)).max(30),
   questionCount: z.number().int().min(1).max(20),
-  turns: z.array(z.object({ question: z.string().trim().min(1).max(2000), answer: z.string().trim().min(1).max(3000) })).max(20),
+  preparedQuestions: z.array(z.string().trim().min(1).max(2000)).max(20).default([]),
+  jobDescription: z.string().trim().max(6000).default(""),
+  company: z.string().trim().max(100).optional(),
+  turns: z.array(z.object({ question: z.string().trim().min(1).max(2000), answer: z.string().trim().min(1).max(3000), delivery: deliveryFeedbackSchema.optional() })).max(20),
 }).superRefine((request, context) => {
   if (request.turns.length > request.questionCount || (request.action === "start" && request.turns.length > 0) || (request.action === "answer" && !request.turns.length)) {
     context.addIssue({ code: "custom", message: "Invalid interview turn sequence" });
+  }
+  if (request.preparedQuestions.length && request.preparedQuestions.length !== request.questionCount) {
+    context.addIssue({ code: "custom", message: "Prepared questions must match the session length" });
   }
 });
 
@@ -33,6 +40,7 @@ export const interviewReportSchema = z.object({
   improvements: z.array(z.string().max(350)).max(3),
   answered: z.number().int().min(0).max(20),
   total: z.number().int().min(1).max(20),
+  delivery: deliveryFeedbackSchema.optional(),
 });
 export const botTurnResponseSchema = z.object({
   reply: z.string(), nextQuestion: z.string(), complete: z.boolean(),
@@ -41,6 +49,21 @@ export const botTurnResponseSchema = z.object({
 export type BotTurnRequest = z.infer<typeof interviewTurnRequestSchema>;
 export type BotTurnResponse = z.infer<typeof botTurnResponseSchema>;
 export type InterviewReport = z.infer<typeof interviewReportSchema>;
+
+export const interviewAttemptSchema = z.object({
+  id: z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/),
+  createdAt: z.iso.datetime(),
+  duration: z.number().int().min(0).max(604800),
+  report: interviewReportSchema,
+  transcript: z.array(z.object({ question: z.string().min(1).max(2000), answer: z.string().min(1).max(3000), delivery: deliveryFeedbackSchema.optional() })).max(20),
+});
+export type InterviewAttempt = z.infer<typeof interviewAttemptSchema>;
+export const soloSessionSchema = z.object({
+  id: z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/),
+  createdAt: z.iso.datetime(), duration: z.number().int().min(0).max(604800),
+  transcript: z.array(z.object({ question: z.string().min(1).max(2000), answer: z.string().max(3000) })).max(20),
+});
+export type SoloSession = z.infer<typeof soloSessionSchema>;
 
 export function createInterviewReport(output: z.infer<typeof botOutputSchema>, answered: number, total: number): InterviewReport {
   const completion = Math.min(answered, total) / total;

@@ -1,29 +1,49 @@
-﻿# Make PrepWise usable
+# PrepWise setup
 
-No sign-in is required. Open `http://localhost:3000` after running `npm run dev`.
+## Six core settings, two optional voice settings
 
-## AI video interviews
+Copy .env.example to .env.local for a new checkout. Keep existing credentials when updating an installed copy. No Vapi or Gemini key is required.
 
-1. Copy `.env.example` to `.env.local` and set a working `GROQ_API_KEY`. Keep any existing local credentials when updating an installed copy. Restart the dev server after changing it. No Vapi public key or wallet credits are needed for this flow.
-2. Choose a sample or create an interview. Select the role, experience level, **Easy / Medium / Hard** complexity, focus, skills, and number of questions.
-3. Open the interview and select **Enable camera & microphone**. Allow both devices. Only then can you select **Start video interview**.
-4. The bot asks a question and listens for your answer. You can also type and select **Send answer**. It reacts to your answer and chooses the next question according to your performance.
-5. Finish the questions to see **Selected / Rejected**, score, strengths, and improvements. Download the report if you want to keep the full transcript.
+| Setting | Purpose |
+| --- | --- |
+| GROQ_API_KEY | Interview generation, adaptive answers, camera feedback, and selected-microphone transcription |
+| NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY | Custom PrepWise sign-in and sign-up forms |
+| CLERK_SECRET_KEY | Server-side account verification |
+| FIREBASE_PROJECT_ID | Firestore project for session storage |
+| FIREBASE_CLIENT_EMAIL | Firebase Admin service-account email |
+| FIREBASE_PRIVATE_KEY | Firebase Admin service-account private key |
+| ELEVENLABS_API_KEY | Optional server-side natural voice |
+| ELEVENLABS_VOICE_ID | Optional free premade or personally designed voice; otherwise selected automatically |
 
-This is an AI mock interview. The bot is an animated avatar, while your camera is a local video preview. Video is not uploaded or recorded. Evaluation uses the text of your answers. A score of at least 70/100 produces Selected; unattempted questions count as zero if you end early.
+Only the Clerk publishable key belongs in NEXT_PUBLIC_. Keep secret keys in .env.local, outside Git. Restart the development server after changing settings, and rebuild deployments after changing the public Clerk key. Clerk URLs and AI models have working defaults in code; additional URL or model environment settings are unnecessary.
 
-The default model is `openai/gpt-oss-20b`, listed in [Groq’s free-plan limits](https://console.groq.com/docs/rate-limits). AI calls require network access and available quota. They are not unlimited. The configured key and native structured responses were verified with synthetic interview requests. If the provider fails, the app keeps your answer for retry and does not fabricate a result.
+## AI and camera feedback
 
-## Without an AI key
+Create a Groq free-plan key and set GROQ_API_KEY. The app uses openai/gpt-oss-20b for questions and evaluation and qwen/qwen3.8-27b for optional camera feedback. Both are listed in Groq's [free-plan limits](https://console.groq.com/docs/rate-limits). Exhausted quota produces a retry message; the app does not purchase credits or switch to a paid provider.
 
-Choose **Solo practice**. Curated questions, browser read-aloud, optional dictation, typed notes, and downloads work without provider keys or sign-in. Solo mode does not produce an AI selection score.
+Camera feedback is optional. It sends at most three small JPEG snapshots per submitted answer. Disable the checkbox before starting to keep the camera as a local preview. Camera-off answers do not send snapshots. Feedback addresses visible presentation, not personal characteristics or inferred emotions. The final camera score is separate from the answer score.
 
-## Keep your work
+## Optional sign-in and cloud saving
 
-Interviews and AI reports save in this browser, not in Firebase. Export your library before clearing browser data. Import backups to restore or merge them. Different domains, ports, and browsers use separate storage. No cloud account is required.
+1. In Clerk, enable email/password sign-in and email-code verification. Use a development instance for localhost, and copy its publishable and secret keys to .env.local without trailing slashes or backslashes.
+2. PrepWise uses custom forms and an in-app verification-code step. The routes /sign-in and /sign-up are configured in code. No prebuilt Clerk UI or hosted sign-in redirect is required.
+3. Use a Firebase project on the Spark/free plan and create its default Cloud Firestore database.
+4. Set the three server-side Admin settings from a service account for that project. Use a quoted private key with escaped newline sequences if entering it on one line. Browser Firebase settings and Firebase Authentication are not used.
 
-## Deployment
+The backend verifies the session and derives the user ID from it. Interviews and separate session records are stored under users/{uid}. Browsers use the authenticated /api/library endpoint; they do not write cloud records directly. Guest and account libraries remain separate. Use Import guest interviews to move guest practice into the signed-in library.
 
-Use the repository root and Next.js preset, with `npm run build`. For AI interviews, add `GROQ_API_KEY` as a server-only environment variable on the host. Use HTTPS for camera and microphone access; localhost also supports development. Hosting quotas and plan terms apply separately.
+Sign-in is optional. Without Clerk configuration, guest practice remains available. Without Firestore configuration, account cloud saving shows a retryable error and keeps local changes. Cloud saving retries offline changes when connected; the sidebar and overview show pending-sync status.
 
-The existing Firebase project and Vapi integrations are optional. No Firebase billing plan was changed, and they are not required for the main no-sign-in flow.
+## Voice
+
+Create an ElevenLabs key with Text to Speech: Access, Voices: Read, and User: Access. Leave unrelated permissions disabled, set a per-refresh credit cap, and save it as ELEVENLABS_API_KEY in .env.local. The server uses eleven_flash_v2_5 with controlled pauses and a natural female voice. It checks that the account is on the free tier and the text fits the remaining allowance before synthesis. It never upgrades a plan or requests overage credits.
+
+For an Indian accent on the free API, use a personally designed Indian English female voice and set its ELEVENLABS_VOICE_ID. Professional library voices require a paid plan and are refused. If no free Indian voice is available, the app uses a free English female voice and displays the accent honestly. The current account's available default female voice may have an American accent.
+
+Spoken turns use a 5–12 word acknowledgement, one focused question, and occasional natural fillers. Full detailed feedback stays on screen. Replaying the same question within the room reuses its audio. A short 450 ms pause separates an acknowledgement from its question. If credits run out, browser speech takes over without stopping the interview.
+
+Without ElevenLabs, browser synthesis prefers an installed Indian English woman's voice. Recognition uses en-IN; selecting a particular microphone instead sends its exact track to Groq Whisper. Choose devices in the interview's setup panel. Browser access needs localhost or HTTPS, plus camera/microphone permission in the browser and Windows. Typed answers always remain available.
+
+## Deploy
+
+Use the Next.js preset and npm run build. Configure the six core settings and any optional voice settings you use. Replace Clerk development keys with production instance keys when launching publicly. Use HTTPS for camera/microphone access. The app does not need Firebase Storage or Vapi. Hosting and service usage must stay within the providers' free allowances.

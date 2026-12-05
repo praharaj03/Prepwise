@@ -1,6 +1,6 @@
-﻿# PrepWise
+# PrepWise
 
-A dark interview-practice workspace built with Next.js 16 and React 19. No sign-in is required. Interviews and results save in the current browser.
+An interview practice workspace built with Next.js 16 and React 19. The existing dark UI is preserved. Adaptive interviews use Groq, optional natural voice uses ElevenLabs, and custom Clerk forms connect to Firestore session storage.
 
 ## Run
 
@@ -9,53 +9,48 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000`. Solo practice and the 10 sample interviews work without any environment variables. For the adaptive AI video interview, copy `.env.example` to `.env.local` and set the server-only `GROQ_API_KEY`. Credentials are not included in the repository.
+Open http://localhost:3000. Question-bank creation, sample interviews, and solo practice work without AI credentials. [.env.example](.env.example) contains six core settings and two optional voice settings; see [SETUP.md](SETUP.md). Local credentials remain in the ignored .env.local file.
 
 ## Interview flow
 
-1. Choose a sample interview or create one for a role, experience level, question complexity, and skills.
-2. Open **AI video interview**, select **Enable camera & microphone**, and allow both devices. The **Start video interview** button becomes enabled once both are ready.
-3. The bot asks one role-specific question at a time. Use **Mute microphone / Unmute microphone** during the interview; muting stops recognition and disables the microphone track while keeping camera preview and typed answers available. Your webcam is a local preview; the interviewer is an animated bot avatar.
-4. Answer through the microphone or type and select **Send answer**. Spoken answers are sent after the browser finishes recognizing the turn. The bot gives feedback and asks an adaptive next question.
-5. The final report shows **Selected** or **Rejected**, a score, category breakdown, strengths, and improvements. Results save locally and can be downloaded with the transcript.
+1. Create a session using AI-tailored questions or the instant question bank. Choose your role, skills, experience, complexity, and optional job description.
+2. Choose your built-in, USB, or headset camera and microphone. Enable them separately or together, then start the AI interview. Typed practice works without either device.
+3. Ananya asks one question at a time, reacts to your answer, and adapts the next question. Speak naturally, type an answer, or use Ctrl+Enter to send. The microphone supports a pause before submission, muting, and interruption of interviewer audio.
+4. Optional camera presentation feedback uses up to three small snapshots per answer. The interviewer can refer to observable framing, posture, and visible gestures. Camera presentation marks are separate from the answer score; snapshots cannot reliably establish emotion, honesty, confidence, or ability.
+5. Finish to receive answer marks, remarks, strengths, improvements, and a transcript. Open the feedback page to revisit earlier attempts or retake the interview. Completed solo notes are saved too.
 
-The result is a mock-interview outcome, not a hiring decision by a real company. The server uses a threshold of 70/100. Ending early counts unanswered questions as zero. The model evaluates text answers, not camera footage or personal appearance.
+The final Selected/Rejected label is a mock result, based on the 70/100 answer-score threshold. It is not a company's hiring decision. Unanswered questions count as zero when ending early.
 
-## Free and optional features
+## Free service setup
 
-- Browser camera preview, read-aloud, optional browser speech recognition, local storage, and solo practice do not use Vapi credits.
-- AI replies use Groq’s `openai/gpt-oss-20b` by default. A working key and available account quota are required. The model appears in Groq’s free-plan limits; usage is not unlimited. Set `GROQ_INTERVIEW_MODEL` only to override the default. [Groq limits](https://console.groq.com/docs/rate-limits).
-- The free solo mode uses a curated question bank and has no AI scoring.
-- Ten independent company-themed sample sets include locally bundled logos for NVIDIA, Oracle, Zomato, SpaceX, Swiggy, Apple, Google, Microsoft, Amazon, and Netflix. These are not official company questions.
+- Default dictation uses browser speech recognition. Explicit microphone selection uses short clips from that exact device, transcribed by Groq Whisper. No Vapi account is required.
+- Optional ElevenLabs Flash voice adds natural female speech and short pauses. The server checks the free allowance, refuses paid plans and premium library voices, and falls back to browser speech. Concise spoken turns and cached replay clips reduce credit use. Free credits are finite; see [ElevenLabs pricing](https://elevenlabs.io/pricing).
+- Text generation uses Groq openai/gpt-oss-20b; camera presentation uses qwen/qwen3.8-27b. Use Groq's free plan and stay within its [quotas](https://console.groq.com/docs/rate-limits). AI requests require a key, network access, and available quota; they are not unlimited.
+- Optional authentication uses Clerk's free allowance with PrepWise's own sign-in, sign-up, and verification forms. No prebuilt Clerk authentication screen is used. Cloud session storage uses Firestore's [Spark plan](https://firebase.google.com/pricing), within its free limits. No Firebase browser SDK or Firebase Authentication configuration is required.
+- For deployment, hosting provider eligibility and free-plan limits still apply. No billing plan is changed by this project.
 
-Video is not uploaded or recorded. Text answers are sent to Groq for AI evaluation. Browser dictation may use the browser vendor’s speech service. Voice features depend on browser support; typing remains available. [Web Speech API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API).
+Natural voice prefers a free Indian English female voice in your ElevenLabs account, then an available English female voice. Set ELEVENLABS_VOICE_ID for a personally designed voice; premium library voices cannot be used through the free API. The current voice's accent is displayed. Browser fallback prefers an installed Indian English woman's voice such as Microsoft Heera; exact voice and accent depend on device support. [Browser speech documentation](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API).
 
-## Your data
+## Saved sessions and privacy
 
-Libraries and mock reports use localStorage for this browser and site address. They do not sync between devices or ports. Use **Export library** and **Import backup** to move or protect them. Clearing browser data removes the local library. Solo answer notes are session-only until downloaded; AI reports save locally.
+Guest practice stays in this browser. Clerk sign-in opens an account-specific library and automatically syncs completed AI sessions, feedback, and solo notes to Firestore. Guest interviews can be explicitly imported into the account. Signing out restores the separate guest library. Pending offline changes are retried on reconnection, focus, or manual retry. Cloud sessions use separate documents, and retakes do not delete earlier sessions.
+
+Export/import backs up the current library, including session history. Browser storage and provider quotas remain finite; export a backup before clearing browser data.
+
+Video is not recorded or streamed. With camera feedback enabled, small still images are sent to Groq for analysis and are not stored by PrepWise. Selected-microphone clips are sent to Groq for transcription and are not saved by PrepWise. Text answers are evaluated by Groq. Browser dictation may use the browser vendor's recognition service. Natural voice sends the interviewer's spoken text to ElevenLabs, whose retention policies apply; this can include a brief paraphrase of your answer. Generated clips stay in room memory for replay and are cleared on exit. Saved transcripts and feedback are scoped to the verified Clerk user.
 
 ## Checks
 
 ```sh
 npm run lint
-npx tsc --noEmit
+npx tsc --noEmit --incremental false
 npm test
-npm run build
-```
-
-The repeatable browser-flow check uses installed Google Chrome with synthetic camera and microphone devices:
-
-```sh
 npm run build
 npm run test:e2e
 ```
 
-It covers all 10 company samples, device permissions, microphone controls, recognition callbacks, both mock outcomes, browser persistence, backups, and desktop/mobile layouts. AI replies are mocked by default. To also run a real five-answer interview through the browser and Groq, use `npm run test:e2e -- --live`; this needs the configured server key and uses its quota. Screenshots and downloaded test artifacts stay in the ignored `.tmp` folder. `PLAYWRIGHT_CHANNEL` can override the default `chrome` channel.
+The browser suite uses installed Google Chrome with synthetic devices. It mocks AI and speech playback, and checks camera permissions, controls, answer retry, history, downloads, backups, and desktop/mobile layouts. Screenshots stay in the ignored .tmp directory.
 
-Fonts and logos are bundled locally. Builds do not download Google Fonts. The app can build with all service settings blank; AI calls then return an explicit setup error and solo practice remains usable.
+For a real Groq interview, run npm run test:e2e -- --live; this uses configured free-plan quota. The browser suites mock voice synthesis so they do not spend ElevenLabs credits. To verify the real custom Clerk forms and cloud restore, run node scripts/verify-account-flow.mjs. It uses a reserved Clerk test email, then deletes its disposable account and records.
 
-## Optional legacy cloud integration
-
-The authenticated Firebase/Groq endpoint at `/api/vapi/generate` and Vapi voice component are retained for optional integrations. The default UI does not use them. Firebase SDK instances and session cookies are project-scoped; old project cookies do not gate the current workspace. `.env.local` and service-account JSON remain ignored by Git. Private credentials must never use a `NEXT_PUBLIC_` prefix.
-
-See [SETUP.md](SETUP.md) for setup, [VERIFICATION.md](VERIFICATION.md) for tested flows and remaining findings, and [logo sources](public/companies/SOURCES.md) for attribution.
+See [VERIFICATION.md](VERIFICATION.md) for validation evidence and limitations. Company-themed samples are independent practice sets, not official company questions; [logo attribution](public/companies/SOURCES.md).

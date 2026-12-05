@@ -2,45 +2,28 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadModule } from "./load-module.mjs";
 
-function configure(t, values) {
-  for (const name of ["API_KEY", "AUTH_DOMAIN", "PROJECT_ID", "APP_ID", "STORAGE_BUCKET", "MESSAGING_SENDER_ID"]) {
-    const key = "NEXT_PUBLIC_FIREBASE_" + name;
-    const previous = process.env[key];
-    process.env[key] = values[name] || "";
-    t.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
-  }
-}
-
-function fixture() {
-  let app;
-  const configurations = [];
-  const client = loadModule("firebase/client.ts", {
-    "firebase/app": {
-      getApps: () => app ? [app] : [],
-      getApp: () => app,
-      initializeApp: (config, name) => { configurations.push(config); app = { config, name }; return app; },
-    },
-    "firebase/auth": { getAuth: (instance) => ({ app: instance }) },
-    "firebase/firestore": { getFirestore: (instance) => ({ app: instance }) },
+function fixture(t, projectId) {
+  const previous = process.env.FIREBASE_PROJECT_ID;
+  process.env.FIREBASE_PROJECT_ID = projectId;
+  t.after(() => { if (previous === undefined) delete process.env.FIREBASE_PROJECT_ID; else process.env.FIREBASE_PROJECT_ID = previous; });
+  const apps = [], configurations = [];
+  const client = loadModule("firebase/admin.ts", {
+    "server-only": {},
+    "firebase-admin/app": { getApps: () => apps, cert: (value) => value, initializeApp: (config, name) => { const app = { config, name }; apps.push(app); configurations.push(config); return app; } },
+    "firebase-admin/firestore": { getFirestore: (app) => ({ app, collection: () => ({ app }) }) },
   });
   return { client, configurations };
 }
-
-test("missing Firebase web settings do not initialize on import or crash page rendering", (t) => {
-  configure(t, {});
-  const { client, configurations } = fixture();
+test("guest rendering does not initialize Firestore when optional cloud settings are missing", (t) => {
+  const { client, configurations } = fixture(t, "");
   assert.equal(configurations.length, 0);
-  assert.throws(() => client.getClientAuth(), /Firebase sign-in is not configured/);
+  assert.throws(() => client.db.collection("interviews"), /not configured/);
   assert.equal(configurations.length, 0);
 });
-
-test("Firebase uses the configured web project and shares one app for auth and data", (t) => {
-  configure(t, { API_KEY: "test-public-key", AUTH_DOMAIN: "new-project.firebaseapp.com", PROJECT_ID: "new-project", APP_ID: "test-app" });
-  const { client, configurations } = fixture();
-  const auth = client.getClientAuth();
-  const db = client.getClientDb();
+test("Firestore uses one project-scoped Admin app without a browser Firebase configuration", (t) => {
+  const { client, configurations } = fixture(t, "session-storage-project");
+  const first = client.db.collection("users"), second = client.db.collection("users");
   assert.equal(configurations.length, 1);
-  assert.equal(configurations[0].projectId, "new-project");
-  assert.equal(configurations[0].apiKey, "test-public-key");
-  assert.equal(auth.app, db.app);
+  assert.equal(configurations[0].projectId, "session-storage-project");
+  assert.equal(first.app, second.app);
 });

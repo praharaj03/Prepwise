@@ -7,7 +7,8 @@ import { ArrowUpRight, Layers3, Plus, Search } from "lucide-react";
 interface LibraryEntry { id: string; searchText: string; type: string; card: ReactNode }
 
 export default function InterviewLibrary({ own, templates }: { own: LibraryEntry[]; templates: LibraryEntry[] }) {
-  const [tab, setTab] = useState<"own" | "community">(own.length ? "own" : "community");
+  const [selectedTab, setTab] = useState<"own" | "community" | null>(null);
+  const tab = selectedTab || (own.length ? "own" : "community");
   const [query, setQuery] = useState("");
   const [focus, setFocus] = useState("All types");
   const entries = tab === "own" ? own : templates;

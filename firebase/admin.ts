@@ -1,7 +1,5 @@
 import "server-only";
 import { initializeApp, getApps, cert } from "firebase-admin/app";
-import { getAuth } from "firebase-admin/auth";
-import type { Auth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import type { Firestore } from "firebase-admin/firestore";
 
@@ -25,7 +23,6 @@ function initFirebaseAdmin() {
   }
 
   return {
-    auth: getAuth(app),
     db: getFirestore(app),
   };
 }
@@ -41,5 +38,4 @@ function lazyClient<T extends object>(getClient: () => T): T {
   });
 }
 
-export const auth = lazyClient<Auth>(() => initFirebaseAdmin().auth);
 export const db = lazyClient<Firestore>(() => initFirebaseAdmin().db);

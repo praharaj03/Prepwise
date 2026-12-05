@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Check, Download, Mic, MicOff, Play, RotateCcw, Square, Volume2 } from "lucide-react";
+import type { SoloSession } from "@/lib/interview-bot";
 
 interface RecognitionResult { isFinal: boolean; [index: number]: { transcript: string } }
 interface Recognition {
@@ -13,7 +14,7 @@ interface Recognition {
 }
 type SpeechWindow = Window & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
 
-export default function BrowserPractice({ questions, role }: { questions: string[]; role: string }) {
+export default function BrowserPractice({ questions, role, onComplete, onActiveChange }: { questions: string[]; role: string; onComplete?: (session: SoloSession) => void; onActiveChange?: (active: boolean) => void }) {
   const [phase, setPhase] = useState<"ready" | "active" | "complete">("ready");
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<string[]>(() => questions.map(() => ""));
@@ -22,6 +23,9 @@ export default function BrowserPractice({ questions, role }: { questions: string
   const [notice, setNotice] = useState("");
   const recognition = useRef<Recognition | null>(null);
   const speechVersion = useRef(0);
+  const startedAt = useRef(0);
+  const sessionId = useRef("");
+  useEffect(() => { onActiveChange?.(phase === "active"); return () => onActiveChange?.(false); }, [phase, onActiveChange]);
 
   useEffect(() => () => {
     speechVersion.current++;
@@ -85,7 +89,7 @@ export default function BrowserPractice({ questions, role }: { questions: string
     instance.onresult = (event) => {
       if (recognition.current !== instance) return;
       const transcript = Array.from(event.results).filter((result) => result.isFinal).map((result) => result[0].transcript).join(" ");
-      setAnswers((current) => current.map((answer, answerIndex) => answerIndex === index ? [previous, transcript].filter(Boolean).join(" ") : answer));
+      setAnswers((current) => current.map((answer, answerIndex) => answerIndex === index ? [previous, transcript].filter(Boolean).join(" ").slice(0, 3000) : answer));
     };
     instance.onerror = (event) => {
       if (recognition.current !== instance) return;
@@ -98,6 +102,8 @@ export default function BrowserPractice({ questions, role }: { questions: string
   }
 
   function begin() {
+    startedAt.current = Date.now();
+    sessionId.current = crypto.randomUUID();
     stopAudio();
     setIndex(0);
     setAnswers(questions.map(() => ""));
@@ -109,7 +115,12 @@ export default function BrowserPractice({ questions, role }: { questions: string
   function next() {
     stopAudio();
     setNotice("");
-    if (index === questions.length - 1) { setPhase("complete"); return; }
+    if (index === questions.length - 1) {
+      setPhase("complete");
+      try { onComplete?.({ id: sessionId.current, createdAt: new Date().toISOString(), duration: Math.floor((Date.now() - startedAt.current) / 1000), transcript: questions.map((question, questionIndex) => ({ question, answer: answers[questionIndex] })) }); }
+      catch { setNotice("Your notes could not be saved. Download them before leaving this page."); }
+      return;
+    }
     setIndex(index + 1);
     readQuestion(index + 1);
   }
@@ -128,7 +139,7 @@ export default function BrowserPractice({ questions, role }: { questions: string
 
   return <section className="voice-room" aria-label="Free browser practice">
     <div className="voice-room-bar"><span className="call-status live"><i />Browser practice · No credits needed</span><span className="call-timer">{phase === "ready" ? questions.length + " questions" : phase === "complete" ? "COMPLETE" : String(index + 1).padStart(2, "0") + " / " + String(questions.length).padStart(2, "0")}</span></div>
-    {phase === "ready" ? <div className="free-practice-intro"><span className="voice-avatar"><Volume2 size={35} /></span><span className="eyebrow">YOUR OWN SPACE TO REHEARSE</span><h2>Let’s find your words.</h2><p>Read or listen to one question at a time. Answer out loud, type notes, or use optional browser dictation. Move on when you’re ready.</p><button type="button" className="primary-button" onClick={begin}><Play size={16} />Start free practice</button><span className="quiet-note">No AI conversation service, API key, or voice credits required.</span></div> : phase === "complete" ? <div className="free-practice-intro"><span className="voice-avatar"><Check size={35} /></span><span className="eyebrow">YOU SHOWED UP FOR YOURSELF</span><h2>One conversation more prepared.</h2><p>You worked through {questions.length} questions. Pick one answer you want to improve, then come back for another attempt.</p><div className="free-practice-actions"><button className="primary-button" onClick={download}><Download size={16} />Download your notes</button><button className="secondary-button" onClick={begin}><RotateCcw size={16} />Practice again</button></div><span className="quiet-note">Notes stay in this session. Download them before leaving or restarting.</span></div> : <div className="free-practice-active"><div className="free-question"><span className="eyebrow">QUESTION {String(index + 1).padStart(2, "0")}</span><h2>{questions[index]}</h2><button className="text-link" type="button" onClick={() => speaking ? stopAudio() : readQuestion()}>{speaking ? <><Square size={14} />Stop reading</> : <><Volume2 size={16} />Read question aloud</>}</button></div><div className="free-answer"><div><label htmlFor="practice-answer">Your answer or notes <span>OPTIONAL</span></label><button className="text-link" type="button" onClick={dictate}>{listening ? <><MicOff size={14} />Stop dictation</> : <><Mic size={14} />Dictate answer</>}</button></div><textarea id="practice-answer" rows={5} value={answers[index]} placeholder="Start with the situation, explain your action, and share what changed…" onChange={(event) => { const value = event.target.value; setAnswers((current) => current.map((answer, answerIndex) => answerIndex === index ? value : answer)); }} /><p>Dictation depends on browser support and may use your browser’s speech service. Typing and reading work without it.</p></div><div className="free-practice-actions"><button className="secondary-button" onClick={download}><Download size={15} />Save notes</button><button className="primary-button" onClick={next}>{index === questions.length - 1 ? "Finish practice" : "Next question"}<ArrowRight size={16} /></button></div></div>}
+    {phase === "ready" ? <div className="free-practice-intro"><span className="voice-avatar"><Volume2 size={35} /></span><span className="eyebrow">YOUR OWN SPACE TO REHEARSE</span><h2>Let’s find your words.</h2><p>Read or listen to one question at a time. Answer out loud, type notes, or use optional browser dictation. Move on when you’re ready.</p><button type="button" className="primary-button" onClick={begin}><Play size={16} />Start free practice</button><span className="quiet-note">No AI conversation service, API key, or voice credits required.</span></div> : phase === "complete" ? <div className="free-practice-intro"><span className="voice-avatar"><Check size={35} /></span><span className="eyebrow">YOU SHOWED UP FOR YOURSELF</span><h2>One conversation more prepared.</h2><p>You worked through {questions.length} questions. Pick one answer you want to improve, then come back for another attempt.</p><div className="free-practice-actions"><button className="primary-button" onClick={download}><Download size={16} />Download your notes</button><button className="secondary-button" onClick={begin}><RotateCcw size={16} />Practice again</button></div><span className="quiet-note">Your completed session is saved to your library. You can also download your notes.</span></div> : <div className="free-practice-active"><div className="free-question"><span className="eyebrow">QUESTION {String(index + 1).padStart(2, "0")}</span><h2>{questions[index]}</h2><button className="text-link" type="button" onClick={() => speaking ? stopAudio() : readQuestion()}>{speaking ? <><Square size={14} />Stop reading</> : <><Volume2 size={16} />Read question aloud</>}</button></div><div className="free-answer"><div><label htmlFor="practice-answer">Your answer or notes <span>OPTIONAL</span></label><button className="text-link" type="button" onClick={dictate}>{listening ? <><MicOff size={14} />Stop dictation</> : <><Mic size={14} />Dictate answer</>}</button></div><textarea id="practice-answer" rows={5} maxLength={3000} value={answers[index]} placeholder="Start with the situation, explain your action, and share what changed…" onChange={(event) => { const value = event.target.value; setAnswers((current) => current.map((answer, answerIndex) => answerIndex === index ? value : answer)); }} /><p>Dictation depends on browser support and may use your browser’s speech service. Typing and reading work without it.</p></div><div className="free-practice-actions"><button className="secondary-button" onClick={download}><Download size={15} />Save notes</button><button className="primary-button" onClick={next}>{index === questions.length - 1 ? "Finish practice" : "Next question"}<ArrowRight size={16} /></button></div></div>}
     {notice && <p className="browser-notice" role="status">{notice}</p>}
   </section>;
 }
