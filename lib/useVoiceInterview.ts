@@ -103,7 +103,7 @@ export function useVoiceInterview({ onDraft, onNotice, isMuted, isBusy, getAudio
         utterance.lang = "en-IN"; utterance.rate = 0.97;
         utterance.onstart = () => { if (current()) setSpeaking(true); };
         utterance.onend = () => { if (current()) speechPause.current = setTimeout(next, 320); };
-        utterance.onerror = () => { if (current()) { setSpeaking(false); latest.current.onNotice("Audio playback stopped. Read the question and answer by voice or typing."); } };
+        utterance.onerror = () => { if (current()) { latest.current.onNotice("Audio playback stopped. Read the question and answer by voice or typing."); finish(); } };
         window.speechSynthesis.speak(utterance);
       }
       setSpeaking(true); next();
@@ -135,7 +135,7 @@ export function useVoiceInterview({ onDraft, onNotice, isMuted, isBusy, getAudio
         const player = new Audio(); audio.current = player;
         const url = URL.createObjectURL(cached.blob); audioUrl.current = url;
         player.src = url;
-        const release = () => { URL.revokeObjectURL(url); if (audioUrl.current === url) audioUrl.current = null; if (audio.current === player) audio.current = null; };
+        const release = () => { player.onended = null; player.onerror = null; player.pause(); URL.revokeObjectURL(url); if (audioUrl.current === url) audioUrl.current = null; if (audio.current === player) audio.current = null; };
         player.onended = () => { release(); finish(); };
         player.onerror = fallback;
         setVoiceLabel("Natural female voice · " + cached.accent.replace(/^./, (letter) => letter.toUpperCase()) + " English");

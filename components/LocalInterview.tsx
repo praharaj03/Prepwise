@@ -19,6 +19,7 @@ export default function LocalInterview({ id }: { id: string }) {
   const [error, setError] = useState("");
   const [mode, setMode] = useState<"ai" | "solo">("ai");
   const [sessionActive, setSessionActive] = useState(false);
+  const immersive = mode === "ai" && sessionActive;
   function switchMode(next: "ai" | "solo") {
     if (next === mode || (sessionActive && !window.confirm("Leave this interview? Finish it first to save your feedback."))) return;
     setMode(next);
@@ -37,5 +38,18 @@ export default function LocalInterview({ id }: { id: string }) {
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save this interview."); }
   }
 
-  return <><Link href="/" className="back-link"><ArrowLeft size={16} />Back to your workspace</Link><div className="page-heading room-heading"><div><span className="eyebrow">YOUR PRACTICE ROOM</span><h1>{interview.role}<span> interview.</span></h1><div className="room-meta"><span className="focus-badge">{interview.type}</span><span>{interview.questions.length} questions</span><span>{interview.level}</span><span>{interview.difficulty || "Medium"} complexity</span><DisplayTechIcons techStack={interview.techstack} /></div></div>{saved ? <span className="room-reassurance"><Headphones size={17} />Find a quiet spot. Take a breath.</span> : <button className="secondary-button" onClick={saveTemplate} aria-label="Save this template to your library"><BookmarkPlus size={16} />Save to my library</button>}</div>{(saved?.lastResult || saved?.soloSessions?.length) && <div className="saved-feedback-link"><Link className="text-link" href={"/interview/" + id + "/feedback"}>View previous feedback</Link><span>{(saved.attempts?.length || 0) + (saved.soloSessions?.length || 0) || 1} saved attempts</span></div>}{error && <p className="form-error" role="alert">{error}</p>}<div className="interview-mode-tabs" role="group" aria-label="Practice mode"><button className={mode === "ai" ? "selected" : ""} aria-pressed={mode === "ai"} onClick={() => switchMode("ai")}>AI video interview</button><button className={mode === "solo" ? "selected" : ""} aria-pressed={mode === "solo"} onClick={() => switchMode("solo")}>Solo practice</button></div>{mode === "ai" ? <InterviewRoom key={interview.id} interview={interview} onActiveChange={setSessionActive} /> : <BrowserPractice key={interview.id} questions={interview.questions} role={interview.role} onActiveChange={setSessionActive} onComplete={(session) => saveSoloSession(interview, session)} />}<div className="room-bottom"><p><ShieldCheck size={16} />One candidate. One AI interviewer. No sign-in needed.</p><span>AI evaluation is for mock interview practice.</span></div><details className="question-preview panel"><summary>Review your prepared questions <span>{interview.questions.length} questions</span></summary><ol>{interview.questions.map((question, index) => <li key={index}><span>{String(index + 1).padStart(2, "0")}</span><p>{question}</p></li>)}</ol></details></>;
+  return <div className="interview-page">
+    <div className="interview-context" hidden={immersive}>
+      <Link href="/" className="back-link"><ArrowLeft size={16} />Back to your workspace</Link>
+      <div className="page-heading room-heading">
+        <div><span className="eyebrow">YOUR PRACTICE ROOM</span>{!immersive && <h1>{interview.role}<span> interview.</span></h1>}<div className="room-meta"><span className="focus-badge">{interview.type}</span><span>{interview.questions.length} questions</span><span>{interview.level}</span><span>{interview.difficulty || "Medium"} complexity</span><DisplayTechIcons techStack={interview.techstack} /></div></div>
+        {saved ? <span className="room-reassurance"><Headphones size={17} />Find a quiet spot. Take a breath.</span> : <button className="secondary-button" onClick={saveTemplate} aria-label="Save this template to your library"><BookmarkPlus size={16} />Save to my library</button>}
+      </div>
+      {(saved?.lastResult || saved?.soloSessions?.length) && <div className="saved-feedback-link"><Link className="text-link" href={"/interview/" + id + "/feedback"}>View previous feedback</Link><span>{(saved.attempts?.length || 0) + (saved.soloSessions?.length || 0) || 1} saved attempts</span></div>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="interview-mode-tabs" role="group" aria-label="Practice mode"><button className={mode === "ai" ? "selected" : ""} aria-pressed={mode === "ai"} onClick={() => switchMode("ai")}>AI video interview</button><button className={mode === "solo" ? "selected" : ""} aria-pressed={mode === "solo"} onClick={() => switchMode("solo")}>Solo practice</button></div>
+    </div>
+    {mode === "ai" ? <InterviewRoom key={interview.id} interview={interview} onActiveChange={setSessionActive} /> : <BrowserPractice key={interview.id} questions={interview.questions} role={interview.role} onActiveChange={setSessionActive} onComplete={(session) => saveSoloSession(interview, session)} />}
+    <div hidden={immersive}><div className="room-bottom"><p><ShieldCheck size={16} />Your space. Your pace. One conversation closer.</p><span>AI evaluation is for mock interview practice.</span></div><details className="question-preview panel"><summary>Review your prepared questions <span>{interview.questions.length} questions</span></summary><ol>{interview.questions.map((question, index) => <li key={index}><span>{String(index + 1).padStart(2, "0")}</span><p>{question}</p></li>)}</ol></details></div>
+  </div>;
 }

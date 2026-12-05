@@ -17,10 +17,15 @@ Verified on 5 December 2026 with Next.js 16.4.6, React 19.2.9, the local product
 | Real ElevenLabs voice | Audio generation, Chrome decoding/playback, cached replay, and interruption passed |
 | Real transcription | A synthetic speech recording returned the expected answer through the Groq Whisper endpoint |
 | Credential scan | No configured secret values in tracked or unignored source files; .env.local is ignored |
+| Build-warning fixes | npm install dry run with an injected legacy cache-dir variable, all three approved install scripts, lint, and the direct Next.js build pass without the reported warnings on Node 22 |
 
 The extended live run returned a practice result of REJECTED at 48/100, consistent with the 70-point answer-score threshold. Its final asset assertion identified Clerk's legitimate security CDN. After correcting that test allowlist, the complete controlled browser suite passed. The live model checks had already completed successfully and were not repeated for this test-only change.
 
 ## User flows
+
+The meeting-layout update was checked at desktop and mobile sizes: an active room fills the viewport, workspace navigation is hidden during the call, the camera remains a small inset, and captions and device settings can be toggled. Brand-card checks confirm Netflix red and NVIDIA green, including the rendered hover shadow. The media checks cover camera continuity and cleanup when using the new meeting navigation.
+
+Interview completion now cancels the question audio, stops capture, and plays one short, generic farewell before displaying the completed report. Regression checks cover automatic completion, early ending, skipping the farewell, and delayed audio callbacks. A bounded timeout prevents failed playback from holding the results screen open.
 
 | Flow | Evidence |
 | --- | --- |

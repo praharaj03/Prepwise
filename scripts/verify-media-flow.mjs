@@ -154,6 +154,7 @@ export async function verifyMediaFlow(browser, base) {
     assert.equal(selectedPayloads.at(-1).turns[0].answer, "This answer came from the selected headset microphone.");
     assert.equal(await selected.evaluate(() => window.__recordingTracks[0].readyState), "ended");
     assert.equal(await selected.evaluate(() => document.querySelector("video").srcObject.getAudioTracks()[0].readyState), "live");
+    await selected.getByRole("button", { name: "Device settings", exact: true }).click();
     await selected.getByLabel("Choose camera", { exact: true }).selectOption("built-in-camera");
     await selected.waitForFunction(() => window.__deviceRequests.at(-1).video?.deviceId?.exact === "built-in-camera");
     assert.equal(await selected.evaluate(() => document.querySelector("video").srcObject.getAudioTracks()[0].readyState), "live");
@@ -185,6 +186,7 @@ export async function verifyMediaFlow(browser, base) {
     assert.equal(speechRequests, 1, "Replay must reuse its clip without spending more credits");
     assert.match(await natural.locator(".interviewer-voice-label").innerText(), /American English/);
     await natural.getByRole("link", { name: "Overview", exact: true }).click();
+    await natural.waitForFunction(() => window.__players[1]?.paused === true);
     assert.equal(await natural.evaluate(() => window.__players[1].paused), true);
     await natural.close();
     const unavailable = await context.newPage();

@@ -2,6 +2,8 @@
 
 An interview practice workspace built with Next.js 16 and React 19. The existing dark UI is preserved. Adaptive interviews use Groq, optional natural voice uses ElevenLabs, and custom Clerk forms connect to Firestore session storage.
 
+The workspace uses a dark neutral canvas with blue, cyan, violet, and amber accents. Company cards have their own brand colors and hover/focus glow. An active interview opens a full-screen meeting stage with a small camera preview, captions, compact call controls, and a device-settings panel.
+
 ## Run
 
 ```sh

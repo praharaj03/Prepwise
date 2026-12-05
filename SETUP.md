@@ -52,4 +52,8 @@ Without ElevenLabs, browser synthesis prefers an installed Indian English woman'
 
 ## Deploy
 
+The project targets Node.js 22.x, recorded in package.json and .nvmrc. Vercel uses this version instead of a newer runtime that triggers dependency loader deprecations. The Vercel install command translates the obsolete npm cache-dir environment setting to the supported cache setting before npm starts. The build runs Next.js directly.
+
+The three dependency install scripts currently required by the lockfile have version-specific approvals in package.json. After dependency upgrades, use npm install-scripts ls to review any newly reported versions.
+
 Use the Next.js preset and npm run build. Configure the six core settings and any optional voice settings you use. Replace Clerk development keys with production instance keys when launching publicly. Use HTTPS for camera/microphone access. The app does not need Firebase Storage or Vapi. Hosting and service usage must stay within the providers' free allowances.

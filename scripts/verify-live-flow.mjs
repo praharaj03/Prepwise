@@ -19,7 +19,7 @@ export async function verifyLiveFlow(browser, base) {
   try {
     await context.addInitScript(() => {
       window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
-      Object.defineProperty(window, "speechSynthesis", { configurable: true, value: { getVoices: () => [], cancel() {}, speak(utterance) { setTimeout(() => utterance.onstart?.(), 0); } } });
+      Object.defineProperty(window, "speechSynthesis", { configurable: true, value: { getVoices: () => [], cancel() { window.__closingSpeech = false; }, speak(utterance) { if (/^Thank you for your time/.test(utterance.text)) window.__closingSpeech = true; setTimeout(() => { utterance.onstart?.(); if (window.__closingSpeech) utterance.onend?.(); }, 0); } } });
       Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: undefined });
       Object.defineProperty(window, "webkitSpeechRecognition", { configurable: true, value: undefined });
     });
