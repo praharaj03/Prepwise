@@ -13,6 +13,7 @@ import { savePracticeResult } from "@/lib/local-interviews";
 import { useVoiceInterview } from "@/lib/useVoiceInterview";
 import { useDeliveryFeedback } from "@/lib/use-delivery-feedback";
 import { mediaAccessMessage } from "@/lib/media-permissions";
+import MicrophoneCheck from "./MicrophoneCheck";
 
 type Turn = BotTurnRequest["turns"][number];
 
@@ -51,6 +52,7 @@ export default function InterviewRoom({ interview, onActiveChange }: { interview
   const [selectedMicrophone, setSelectedMicrophone] = useState("");
   const [activeCamera, setActiveCamera] = useState("");
   const [activeMicrophone, setActiveMicrophone] = useState("");
+  const [microphoneTrack, setMicrophoneTrack] = useState<MediaStreamTrack | null>(null);
   const [deviceSettingsOpen, setDeviceSettingsOpen] = useState(false);
   const [captionsVisible, setCaptionsVisible] = useState(true);
   const { user } = useAccount();
@@ -61,7 +63,7 @@ export default function InterviewRoom({ interview, onActiveChange }: { interview
       setInputDevices(devices.filter((device) => device.kind === "videoinput" || device.kind === "audioinput"));
     } catch { /* Device names become available after the browser grants access. */ }
   }, []);
-  const { speaking, preparingSpeech, voiceLabel, listening, speak, listen: startListening, stopSpeech, stopListening, finishListening } = useVoiceInterview({ onDraft: setDraft, onNotice: setNotice, isMuted: () => microphoneMuted.current, isBusy: () => busy.current || ending.current, getAudioTrack: () => stream.current?.getAudioTracks()[0], useSelectedMicrophone: () => !!selectedMicrophone });
+  const { speaking, preparingSpeech, voiceLabel, listening, speak, listen: startListening, stopSpeech, stopListening, finishListening } = useVoiceInterview({ onDraft: setDraft, onNotice: setNotice, isMuted: () => microphoneMuted.current, isBusy: () => busy.current || ending.current, getAudioTrack: () => stream.current?.getAudioTracks()[0], useSelectedMicrophone: () => typeof MediaRecorder !== "undefined" && !!stream.current?.getAudioTracks()[0] });
   const { analyze, cameraNotice } = useDeliveryFeedback(video, deliveryEnabled && cameraOn, phase === "active" && !closing && !pending && !speaking);
 
   useEffect(() => {
@@ -112,6 +114,7 @@ export default function InterviewRoom({ interview, onActiveChange }: { interview
     setMicrophoneReady(false);
     setActiveCamera("");
     setActiveMicrophone("");
+    setMicrophoneTrack(null);
     setMediaPending(false);
     setMicMuted(true);
     microphoneMuted.current = true;
@@ -128,7 +131,7 @@ export default function InterviewRoom({ interview, onActiveChange }: { interview
       const wantsVideo = device !== "microphone", wantsAudio = device !== "camera";
       const cameraId = selection.camera ?? selectedCamera;
       const microphoneId = selection.microphone ?? selectedMicrophone;
-      const audio = wantsAudio ? microphoneId ? { deviceId: { exact: microphoneId } } : true : false;
+      const audio = wantsAudio ? { ...(microphoneId ? { deviceId: { exact: microphoneId } } : {}), echoCancellation: true, noiseSuppression: true, autoGainControl: true } : false;
       let media: MediaStream;
       try {
         media = await navigator.mediaDevices.getUserMedia({ video: wantsVideo ? { ...(cameraId ? { deviceId: { exact: cameraId } } : { facingMode: "user" }), width: { ideal: 1280 }, height: { ideal: 720 } } : false, audio });
@@ -160,6 +163,7 @@ export default function InterviewRoom({ interview, onActiveChange }: { interview
       if (wantsAudio) { setMicMuted(!hasMicrophone); microphoneMuted.current = !hasMicrophone; }
       setActiveCamera(combined.getVideoTracks()[0]?.label || "");
       setActiveMicrophone(combined.getAudioTracks()[0]?.label || "");
+      setMicrophoneTrack(combined.getAudioTracks()[0] || null);
       await refreshDevices();
     } catch (reason) {
       if (mounted.current && version === cameraVersion.current) {
@@ -378,6 +382,7 @@ export default function InterviewRoom({ interview, onActiveChange }: { interview
           <div><label htmlFor="microphone-device">Choose microphone</label><select id="microphone-device" value={selectedMicrophone} disabled={mediaPending || closing} onChange={(event) => chooseMicrophone(event.target.value)}><option value="">System default microphone</option>{inputDevices.filter((device) => device.kind === "audioinput").map((device, index) => <option value={device.deviceId} key={device.deviceId || index}>{device.label || "Microphone " + (index + 1)}</option>)}</select></div>
         </div>
         <p className="field-hint">Built-in, USB, or headset. Allow access once to see your device names.</p>
+        {microphoneTrack && <MicrophoneCheck track={microphoneTrack} muted={micMuted} />}
         {(activeCamera || activeMicrophone) && <p className="active-devices">{activeCamera && <span>Camera: {activeCamera}</span>}{activeMicrophone && <span>Microphone: {activeMicrophone}</span>}</p>}
         <label className="camera-feedback-toggle"><input type="checkbox" checked={deliveryEnabled} onChange={(event) => setDeliveryEnabled(event.target.checked)} />Include camera presentation feedback</label>
         <p className="field-hint">Up to 3 still snapshots per answer help with framing, posture, and visible gestures.</p>
@@ -412,6 +417,6 @@ export default function InterviewRoom({ interview, onActiveChange }: { interview
       {cameraNotice && <p className="browser-notice" role="status">{cameraNotice}</p>}
       {notice && <p className="browser-notice" role="status">{notice}</p>}
     </div>
-    <details className="meeting-privacy" open={phase === "ready"}><summary>Privacy & presentation feedback</summary><p className="call-privacy">Your camera is a preview, not a video recording. With presentation feedback enabled, small snapshots go to Groq for coaching. A selected microphone sends short clips for transcription. These are not saved by PrepWise. Answers are evaluated by Groq; the interviewer’s spoken text goes to ElevenLabs for natural voice.</p></details>
+    <details className="meeting-privacy" open={phase === "ready"}><summary>Privacy & presentation feedback</summary><p className="call-privacy">Your camera is a preview, not a video recording. With presentation feedback enabled, small snapshots go to Groq for coaching. Microphone answers send short clips for transcription. These are not saved by PrepWise. Answers are evaluated by Groq; the interviewer’s spoken text goes to ElevenLabs for natural voice.</p></details>
   </section>;
 }

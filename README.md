@@ -25,7 +25,7 @@ The final Selected/Rejected label is a mock result, based on the 70/100 answer-s
 
 ## Free service setup
 
-- Default dictation uses browser speech recognition. Explicit microphone selection uses short clips from that exact device, transcribed by Groq Whisper. No Vapi account is required.
+- Both default and selected microphones use short clips from the enabled device, transcribed by Groq Whisper. A local input meter checks pickup; browser recognition is a fallback when recording is unavailable. No Vapi account is required.
 - Optional ElevenLabs Flash voice adds natural female speech and short pauses. The server checks the free allowance, refuses paid plans and premium library voices, and falls back to browser speech. Concise spoken turns and cached replay clips reduce credit use. Free credits are finite; see [ElevenLabs pricing](https://elevenlabs.io/pricing).
 - Text generation uses Groq openai/gpt-oss-20b; camera presentation uses qwen/qwen3.8-27b. Use Groq's free plan and stay within its [quotas](https://console.groq.com/docs/rate-limits). AI requests require a key, network access, and available quota; they are not unlimited.
 - Optional authentication uses Clerk's free allowance with PrepWise's own sign-in, sign-up, and verification forms. No prebuilt Clerk authentication screen is used. Cloud session storage uses Firestore's [Spark plan](https://firebase.google.com/pricing), within its free limits. No Firebase browser SDK or Firebase Authentication configuration is required.

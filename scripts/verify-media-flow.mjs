@@ -7,6 +7,9 @@ export async function verifyMediaFlow(browser, base) {
     await context.addInitScript(() => {
       window.__streams = [];
       window.__recognitions = [];
+      // Exercise browser-recognition fallback separately from captured-track recording.
+      window.__NativeMediaRecorder = window.MediaRecorder;
+      window.MediaRecorder = undefined;
       const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
       navigator.mediaDevices.getUserMedia = async constraints => {
         const stream = await capture(constraints);
@@ -90,6 +93,7 @@ export async function verifyMediaFlow(browser, base) {
     assert.equal(await partial.getByRole("button", { name: "Start video interview", exact: true }).isEnabled(), false);
     await partial.getByRole("button", { name: "Enable microphone", exact: true }).click();
     await partial.waitForFunction(() => document.querySelector("video")?.srcObject?.getAudioTracks().length === 1);
+    await partial.waitForFunction(() => [...document.querySelectorAll("button")].some(button => button.textContent.includes("Start video interview") && !button.disabled));
     assert.equal(await partial.getByRole("button", { name: "Start video interview", exact: true }).isEnabled(), true);
     assert.equal(await partial.evaluate(() => document.querySelector("video").srcObject.getTracks().every(track => track.readyState === "live")), true);
     await partial.getByRole("button", { name: "Start video interview", exact: true }).click();
@@ -122,7 +126,7 @@ export async function verifyMediaFlow(browser, base) {
       };
       window.AudioContext = class {
         createMediaStreamSource() { return { connect() {} }; }
-        createAnalyser() { return { fftSize: 1024, getFloatTimeDomainData(samples) { samples.fill(0.1); } }; }
+        createAnalyser() { return { fftSize: 1024, getFloatTimeDomainData(samples) { samples.fill(0.003); } }; }
         async resume() {} async close() {}
       };
       window.MediaRecorder = class {
@@ -142,9 +146,13 @@ export async function verifyMediaFlow(browser, base) {
     await selected.getByLabel("Choose camera", { exact: true }).selectOption("usb-camera");
     await selected.getByLabel("Choose microphone", { exact: true }).selectOption("headset-mic");
     await selected.getByRole("button", { name: "Enable camera & microphone", exact: true }).click();
+    await selected.getByRole("button", { name: "Check microphone", exact: true }).click();
+    await selected.getByRole("status").filter({ hasText: "Microphone input detected" }).waitFor();
+    assert.ok(await selected.getByRole("meter", { name: "Microphone input level" }).evaluate(meter => meter.value > 0));
     await selected.getByRole("button", { name: "Start video interview", exact: true }).click();
     assert.equal(await selected.evaluate(() => window.__deviceRequests[0].video.deviceId.exact), "usb-camera");
     assert.equal(await selected.evaluate(() => window.__deviceRequests[0].audio.deviceId.exact), "headset-mic");
+    assert.equal(await selected.evaluate(() => window.__deviceRequests[0].audio.autoGainControl && window.__deviceRequests[0].audio.echoCancellation && window.__deviceRequests[0].audio.noiseSuppression), true);
     await selected.getByRole("button", { name: "Stop interviewer audio", exact: true }).click();
     await selected.getByRole("button", { name: "Answer by voice", exact: true }).click();
     await selected.waitForFunction(() => window.__recordingTracks.length === 1);
@@ -158,8 +166,51 @@ export async function verifyMediaFlow(browser, base) {
     await selected.getByLabel("Choose camera", { exact: true }).selectOption("built-in-camera");
     await selected.waitForFunction(() => window.__deviceRequests.at(-1).video?.deviceId?.exact === "built-in-camera");
     assert.equal(await selected.evaluate(() => document.querySelector("video").srcObject.getAudioTracks()[0].readyState), "live");
+    await selected.getByLabel("Choose microphone", { exact: true }).selectOption("");
+    await selected.waitForFunction(() => window.__deviceRequests.at(-1).audio && !window.__deviceRequests.at(-1).audio.deviceId);
+    await selected.getByRole("button", { name: "Device settings", exact: true }).click();
+    await selected.getByRole("button", { name: "Stop interviewer audio", exact: true }).click();
+    await selected.getByRole("button", { name: "Answer by voice", exact: true }).click();
+    await selected.waitForFunction(() => window.__recordingTracks.length === 2);
+    await selected.waitForTimeout(250);
+    await selected.getByRole("button", { name: "Finish speaking", exact: true }).click();
+    await selected.waitForFunction(() => document.querySelector(".bot-conversation .eyebrow")?.textContent.includes("3 OF"));
+    assert.equal(selectedPayloads.at(-1).turns.length, 2, "The system-default microphone must also reach transcription");
+    assert.equal(await selected.evaluate(() => window.__recognitions.length), 0, "Captured-track recording must bypass unreliable browser recognition");
     await selected.close();
-    console.log("Media: external camera/headset selection, exact device constraints, selected-track transcription, and live switching passed.");
+    console.log("Media: quiet input meter, audio processing constraints, selected/default-track transcription, and live device switching passed.");
+    const recorded = await context.newPage();
+    await recorded.addInitScript(() => { window.MediaRecorder = window.__NativeMediaRecorder; });
+    const uploads = [], recordedTurns = [];
+    await recorded.route("**/api/interview/transcribe", route => {
+      uploads.push(route.request().postDataBuffer());
+      return route.fulfill({ json: { text: "This answer came through the native audio recorder." } });
+    });
+    await recorded.route("**/api/interview/turn", route => {
+      recordedTurns.push(route.request().postDataJSON());
+      return route.fulfill({ json: { reply: "Thank you.", nextQuestion: "Explain the next tradeoff.", complete: false, report: null } });
+    });
+    await recorded.goto(base + "/interview/starter-google", { waitUntil: "domcontentloaded" });
+    await recorded.getByRole("button", { name: "Enable camera & microphone", exact: true }).click();
+    await recorded.getByRole("button", { name: "Check microphone", exact: true }).click();
+    await recorded.getByRole("status").filter({ hasText: "Microphone input detected" }).waitFor();
+    await recorded.screenshot({ path: ".tmp/microphone-check.png", fullPage: true });
+    await recorded.getByRole("button", { name: "Start video interview", exact: true }).click();
+    await recorded.getByRole("button", { name: "Stop interviewer audio", exact: true }).click();
+    await recorded.getByRole("button", { name: "Answer by voice", exact: true }).click();
+    await recorded.getByRole("button", { name: "Finish speaking", exact: true }).waitFor();
+    await recorded.waitForTimeout(1000);
+    await recorded.getByRole("button", { name: "Finish speaking", exact: true }).click();
+    await recorded.waitForFunction(() => document.querySelector(".bot-conversation .eyebrow")?.textContent.includes("2 OF"));
+    assert.equal(uploads.length, 1);
+    assert.ok(uploads[0].includes(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])), "Native recording must contain a WebM header");
+    assert.ok(uploads[0].length > 1000);
+    assert.equal(recordedTurns.at(-1).turns[0].answer, "This answer came through the native audio recorder.");
+    assert.equal(await recorded.evaluate(() => window.__streams.at(-1).getAudioTracks()[0].readyState), "live");
+    await recorded.getByRole("link", { name: "Overview", exact: true }).click();
+    await recorded.waitForFunction(() => window.__streams.every(stream => stream.getTracks().every(track => track.readyState === "ended")));
+    await recorded.close();
+    console.log("Media: native Chrome recording produces valid WebM, reaches transcription, submits the response, and releases devices on exit.");
     const natural = await context.newPage();
     let speechRequests = 0;
     await natural.addInitScript(() => {

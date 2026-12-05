@@ -8,10 +8,10 @@ Verified on 5 December 2026 with Next.js 16.4.6, React 19.2.9, the local product
 | --- | --- |
 | npm run lint | Passed |
 | npx tsc --noEmit --incremental false | Passed |
-| npm test | 52 tests passed |
+| npm test | 58 tests passed |
 | npm run build | Passed; all routes and Proxy built |
 | Local development server | Restarted with updated dependencies; localhost:3000 custom sign-in and voice availability endpoints return 200 |
-| npm run test:e2e | Passed, including device selection and natural-voice controls |
+| npm run test:e2e -- --media-only | Passed, including microphone input checks, native recording, device selection, natural-voice controls, and interview-ending cleanup |
 | Real Groq interview | Generated questions, five adaptive answer turns, vision feedback, final report, and persistence passed |
 | Real Clerk and Firestore | Custom sign-up, email verification, password sign-in, cloud saving, fresh-browser restore, sign-out, and unauthorized access checks passed |
 | Real ElevenLabs voice | Audio generation, Chrome decoding/playback, cached replay, and interruption passed |
@@ -27,12 +27,16 @@ The meeting-layout update was checked at desktop and mobile sizes: an active roo
 
 Interview completion now cancels the question audio, stops capture, and plays one short, generic farewell before displaying the completed report. Regression checks cover automatic completion, early ending, skipping the farewell, and delayed audio callbacks. A bounded timeout prevents failed playback from holding the results screen open.
 
+The microphone update sends both default and selected devices through their enabled audio track. Regression checks cover quiet speech, a two-second thinking pause, manual completion below the automatic threshold, suspended audio meters, silent input, and cancellation during transcription. Final recorder data arrives before its cloned track is released. The local input meter shows device pickup without uploading audio.
+
+A native Chrome MediaRecorder check produced a valid WebM upload, forwarded the transcript to the interview, and released capture on exit. A separate real-provider check supplied synthetic speech through a looping audio track: Groq returned “I keep state close to the component that owns it, and test edge cases before releasing a feature.” The same text reached the interview turn. No personal microphone audio was uploaded.
+
 | Flow | Evidence |
 | --- | --- |
 | Guest practice | Entry with a stale legacy cookie, ten company samples, question-bank creation, solo practice, and separate local history pass. |
 | Interview creation | Role, skills, experience, difficulty, job description, and the actual generated questions are retained. AI failures preserve the form instead of fabricating a result. |
 | Camera and microphone | Independent permission requests, blocked-permission guidance, exact external-device constraints, live switching, device disconnect, and capture cleanup pass. Typed answers remain available. |
-| Selected microphone | The chosen track is cloned for recording; it reaches transcription, the clone stops afterward, and the original stream stays live. A separate synthetic-audio request verified the real transcription provider. |
+| Default and selected microphones | Both paths clone the enabled track for recording and reach transcription; the clone stops afterward while the original stays live. Quiet input, a local input meter, audio processing constraints, and switching back to the system default pass. |
 | Adaptive conversation | Prepared topics, contextual follow-ups, answer retry, mute/unmute, interruption, stale callback guards, and final marks/remarks pass. No real candidate audio or video was sent in these tests. |
 | Camera feedback | Bounded JPEG snapshots reach the vision endpoint. Unusable frames receive no invented presentation score. Presentation feedback remains separate from answer marks. |
 | Reports and history | Both practice outcomes, full transcripts, retakes, older attempts, solo notes, downloads, backups, import/delete, and reload persistence pass. Unit coverage retains more than ten retakes without trimming. |
@@ -48,7 +52,7 @@ ElevenLabs uses the free account allowance. The application refuses synthesis on
 
 The currently available free female voice has an American accent. A personally designed Indian English female voice can be selected with ELEVENLABS_VOICE_ID. Premium Indian library voices cannot be used by this free-only integration. Browser fallback depends on installed voices.
 
-Camera snapshots and selected-microphone clips are not saved by PrepWise. They are sent to Groq only for the requested analysis/transcription. Interviewer text is sent to ElevenLabs for natural speech; provider retention policies apply. Saved text transcripts and reports are stored under the authenticated account.
+Camera snapshots and microphone clips are not saved by PrepWise. They are sent to Groq only for the requested analysis/transcription. Interviewer text is sent to ElevenLabs for natural speech; provider retention policies apply. Saved text transcripts and reports are stored under the authenticated account.
 
 ## Remaining limits
 

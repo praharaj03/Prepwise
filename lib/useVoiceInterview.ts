@@ -160,7 +160,7 @@ export function useVoiceInterview({ onDraft, onNotice, isMuted, isBusy, getAudio
             latest.current.onDraft(answer); onFinal(answer);
           },
           onError: (message) => { if (mounted.current && version === recordingVersion.current) { recording.current = null; setListening(false); latest.current.onNotice(message); } },
-          onProcessing: () => { if (mounted.current && version === recordingVersion.current) latest.current.onNotice("Transcribing your answer from the selected microphone…"); },
+          onProcessing: () => { if (mounted.current && version === recordingVersion.current) latest.current.onNotice("Transcribing your microphone answer…"); },
         });
         setListening(true);
       } catch (error) { latest.current.onNotice(error instanceof Error ? error.message : "Could not start the selected microphone."); }

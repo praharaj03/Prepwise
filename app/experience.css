@@ -84,6 +84,13 @@ body { background:radial-gradient(ellipse at 85% 0,#13203935,transparent 45%),#0
 .interview-card .card-action:hover { color:white; }
 
 /* The interview becomes an immersive call while the session is active. */
+.microphone-check { margin-top:15px; padding:12px; border:1px solid #33516a; border-radius:8px; background:#0d1926; }
+.microphone-check>div { display:flex; align-items:center; gap:7px; color:#b5d7ec; font-size:10px; }
+.microphone-check .text-link { margin-left:auto; font-size:10px; }
+.microphone-check meter { width:100%; height:12px; margin-top:8px; accent-color:#43d8a8; }
+.microphone-check meter::-webkit-meter-bar { background:#253246; border:0; border-radius:8px; }
+.microphone-check meter::-webkit-meter-optimum-value { background:linear-gradient(90deg,#32cba0,#8fe59a); border-radius:8px; }
+.microphone-check>p { margin-top:5px; font-size:10px; }
 .interview-focus .sidebar,.interview-focus .workspace-header,.interview-focus .workspace-footer,.interview-focus .skip-link { visibility:hidden; }
 .meeting-session { background:#0d121c; border-color:#2c3749; color:#edf3fd; }
 .meeting-session[data-phase="active"] {

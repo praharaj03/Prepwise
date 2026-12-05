@@ -26,8 +26,14 @@ let inspectedPage;
     }
     assert.ok(ready, 'Workspace should serve without sign-in');
     browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome', headless: true, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+    if (process.argv.includes('--media-only')) {
+      await verifyMediaFlow(browser, base);
+      await verifyClosingFlow(browser, base);
+      return;
+    }
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, permissions: ['camera', 'microphone'], acceptDownloads: true });
     await context.route('**/api/interview/speech', route => route.fulfill({ json: { available: false } }));
+    await context.route('**/api/interview/transcribe', route => route.fulfill({ json: { text: 'Controlled microphone answer.' } }));
     await context.addCookies([{ name: 'session', value: 'old-project-cookie', domain: '127.0.0.1', path: '/' }]);
     await context.addInitScript(() => {
       window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
@@ -107,7 +113,7 @@ let inspectedPage;
     await page.getByRole('button', { name: 'Mute microphone', exact: true }).click();
     assert.ok(await page.evaluate(() => document.querySelector('.candidate-video').srcObject.getAudioTracks().every(track => !track.enabled)));
     await page.getByRole('button', { name: 'Unmute microphone', exact: true }).click();
-    await page.getByRole('status').filter({ hasText: 'Speech recognition' }).waitFor();
+    await page.getByRole('button', { name: 'Finish speaking', exact: true }).waitFor();
     const answer = page.getByLabel('Your answer', { exact: false });
     await answer.fill('RETRY: I isolate the system boundary, test failure cases, and compare the result with a baseline.');
     await page.getByRole('button', { name: 'Send answer', exact: true }).click();

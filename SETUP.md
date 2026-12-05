@@ -6,7 +6,7 @@ Copy .env.example to .env.local for a new checkout. Keep existing credentials wh
 
 | Setting | Purpose |
 | --- | --- |
-| GROQ_API_KEY | Interview generation, adaptive answers, camera feedback, and selected-microphone transcription |
+| GROQ_API_KEY | Interview generation, adaptive answers, camera feedback, and microphone transcription |
 | NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY | Custom PrepWise sign-in and sign-up forms |
 | CLERK_SECRET_KEY | Server-side account verification |
 | FIREBASE_PROJECT_ID | Firestore project for session storage |
@@ -48,7 +48,7 @@ The speaking rules are already applied to the interviewer prompt:
 
 To check real voice playback, run `node scripts/verify-voice-flow.mjs` after building. It generates one short sample and verifies that replay does not request another synthesis. This optional check uses a small amount of the free allowance. The normal browser suite mocks synthesis and spends no voice credits.
 
-Without ElevenLabs, browser synthesis prefers an installed Indian English woman's voice. Recognition uses en-IN; selecting a particular microphone instead sends its exact track to Groq Whisper. Choose devices in the interview's setup panel. Browser access needs localhost or HTTPS, plus camera/microphone permission in the browser and Windows. Typed answers always remain available.
+Without ElevenLabs, browser synthesis prefers an installed Indian English woman's voice. Default and selected microphone answers use the enabled track and Groq Whisper. If recording is unavailable, browser recognition uses en-IN. Choose devices in the interview's setup panel, then select Check microphone and speak to confirm the local input meter moves. Echo cancellation, noise suppression, and automatic gain are requested. Answers allow a 3.2-second pause before automatic submission; Finish speaking submits immediately. Browser access needs localhost or HTTPS, plus camera/microphone permission in the browser and Windows. Typed answers always remain available.
 
 ## Deploy
 
